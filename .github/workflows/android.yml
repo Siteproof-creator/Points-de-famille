@@ -1,0 +1,84 @@
+name: Android - fabriquer le fichier pour Google Play
+
+# À lancer à la main : onglet Actions > « Android - fabriquer le fichier pour Google Play » > Run workflow.
+# Résultat : un fichier .aab à télécharger en bas de la page de l'exécution (rubrique « Artifacts »).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version affiché (ex. 1.0.1)"
+        default: "1.0.1"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Préparer le site (bibliothèques et polices)
+        run: |
+          npm install --no-audit --no-fund
+          npm run vendor
+
+      - name: Créer le projet Android (Capacitor 8 pour Android 16, exigé par Google Play)
+        run: |
+          npm install --no-save --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8
+          npx cap add android
+          APP_VERSION="${{ inputs.version }}" APP_BUILD="${{ github.run_number }}" bash scripts/android-prepare.sh
+          npx cap sync android
+
+      - name: Récupérer ou créer la clé de signature
+        env:
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY_PASSWORD" ] || [ ${#KEY_PASSWORD} -lt 8 ]; then
+            echo "::error::Il manque le secret ANDROID_KEY_PASSWORD (au moins 8 caractères). Voir les explications."; exit 1
+          fi
+          git fetch origin android-keys || true
+          if git show origin/android-keys:upload-keystore.p12 > upload-keystore.p12 2>/dev/null; then
+            echo "Clé existante récupérée."
+          else
+            rm -f upload-keystore.p12
+            echo "Création d'une nouvelle clé de signature."
+            keytool -genkeypair -v -storetype PKCS12 -keystore upload-keystore.p12 -alias upload \
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -dname "CN=Family Rewards, O=Points de famille, C=FR"
+            mkdir ../keys && cp upload-keystore.p12 ../keys/ && cd ../keys
+            git init -q && git checkout -q -b android-keys
+            git config user.name "github-actions" && git config user.email "actions@users.noreply.github.com"
+            git add upload-keystore.p12 && git commit -q -m "Clé de signature Android (protégée par mot de passe)"
+            git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-keys:android-keys --force
+          fi
+
+      - name: Construire le fichier AAB
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon
+
+      - name: Signer le fichier
+        env:
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cp android/app/build/outputs/bundle/release/app-release.aab family-rewards.aab
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore upload-keystore.p12 \
+            -storepass "$KEY_PASSWORD" family-rewards.aab upload
+          jarsigner -verify family-rewards.aab | tail -2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-rewards-aab
+          path: family-rewards.aab
+          retention-days: 30
