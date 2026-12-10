@@ -10,7 +10,7 @@ var store=null, sb=null, slow=false, dirty=false, booted=false, bootError='', of
 var CFG=window.PF_CONFIG||{};
 var TABLE={members:'members',entries:'entries',rewards:'rewards',redemptions:'redemptions',tasks:'tasks',family:'families',pots:'pots',potMembers:'pot_members',potRewards:'pot_rewards',events:'events'};
 var JOIN_ERR={bad_code:'Code de famille incorrect.',no_profile:'Aucun profil à ce prénom. Demande à un adulte de t’ajouter dans l’onglet Famille.',throttled:'Trop d’essais. Réessaie dans quelques minutes.',not_signed_in:'Connexion impossible. Réessaie.'};
-var sess=null, tab='home', settingsOpen=false, rankPeriod='week', sheet=null, toastTimer=null;
+var sess=null, tab='home', settingsOpen=false, page=null, notifPrefs=null, rankPeriod='week', sheet=null, toastTimer=null;
 var photoCache={}, photoLoading={}, earnPhoto=null;
 var HUES=[168,22,205,340,48,262,120,0];
 
@@ -63,7 +63,7 @@ var AV={
   extra:['Aucun','Taches','Joues roses','Grain de beauté']
 };
 var AVK={b:'bg',s:'skin',f:'face',h:'hair',hc:'hairc',eb:'brow',e:'eyes',ec:'eyec',n:'nose',m:'mouth',bd:'beard',o:'outfit',oc:'outc',g:'glasses',ha:'hat',j:'jew',x:'extra'};
-var AV_DEF={b:0,s:1,f:0,h:2,hc:2,eb:0,e:0,ec:1,n:0,m:0,bd:0,o:0,oc:1,g:0,ha:0,j:0,x:0};
+var AV_DEF={v:2,b:0,s:1,f:0,h:2,hc:2,eb:0,e:0,ec:1,n:0,m:0,bd:0,o:0,oc:1,g:0,ha:0,j:0,x:0};
 function avLimit(c){
   var r={v:2}; Object.keys(AVK).forEach(function(k){ var n=(c[k]|0), len=AV[AVK[k]].length; r[k]=n<0?0:n%len; }); return r;
 }
@@ -71,7 +71,8 @@ function avParse(v){
   if(!v||v.charAt(0)!=='{') return null;
   try{
     var o=JSON.parse(v); if(!o||typeof o!=='object') return null;
-    if(o.v!==2){
+    var isNew=o.v===2||('f' in o)||('ec' in o)||('eb' in o)||('bd' in o)||('n' in o);
+    if(!isNew){
       var hm=[0,2,4,9,7,12,15,17,18], hcm=[0,2,4,6,5,8,10,11], em=[1,3,2], om=[0,3,9,5,13,12], ocm=[0,1,3,4,5,6,7,8], a=o.a|0;
       o={b:o.b,s:o.s,h:hm[o.h|0]||0,hc:hcm[o.hc|0]||0,e:em[o.e|0]||0,m:o.m,o:om[o.o|0]||0,oc:ocm[o.oc|0]||0,
          g:a===1?1:(a===2?3:0),ha:a===3?1:(a===4?5:(a===5?6:0)),j:a===6?1:0,x:a===7?1:0};
@@ -523,7 +524,7 @@ function meView(m){
     return '<div class="bdg'+(b[3]?' on':'')+'"><div class="bdg-i">'+b[0]+'</div><div class="bdg-t">'+b[1]+'</div><div class="bdg-h">'+(b[3]?'Obtenu':b[2])+'</div></div>';
   }).join('')+'</div></section>';
   return meHeader(m)+levelCard(m)+strk+objectiveCard(m)+badges+
-    '<section class="card"><h3>Mon historique</h3>'+historyHtml(m.id,{limit:30})+'</section>';
+    '<section class="card"><h3>Mon historique</h3>'+historyHtml(m.id,{limit:30})+'</section>'+settingsRow();
 }
 /* ---------- calendrier familial ---------- */
 var calMonth=null, calDay=null, calFilter='all';
@@ -734,16 +735,59 @@ function familyView(){
     return '<li><div class="mrow">'+avatar(x)+'<div class="mmain"><div class="hlabel">'+esc(x.name)+'</div><div class="muted small">'+(isAdult(x)?'Adulte':'Enfant')+'</div></div><button class="link" data-act="editMember" data-id="'+esc(x.id)+'">Modifier</button></div></li>';
   }).join('')+'</ul><button class="btn block" style="margin-top:8px" data-act="addMember">Ajouter un membre</button></section>';
   var me0=mById(sess); if(me0) out+=meAdult(me0);
-  out+='<button class="card setbtn" data-act="toggleSettings" aria-expanded="'+settingsOpen+'"><span class="settx"><b>Réglages</b><small class="muted">Tâches types, récompenses, apparence, notifications…</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
-  if(settingsOpen){
-    out+='<section class="card"><div class="section-title"><h3>Tâches types</h3></div><p class="muted small" style="margin-top:4px">Les enfants choisissent parmi ces tâches et envoient une photo. Les points sont ceux que tu fixes ici.</p>'+
+  out+=settingsRow();
+  return out;
+}
+
+/* ---------- Réglages : pages séparées ---------- */
+function settingsRow(){
+  return '<button class="card setbtn" data-act="page" data-p="settings"><span class="settx"><b>Réglages</b><small class="muted">Notifications, apparence, application…</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
+}
+function navRow(p,title,sub){
+  return '<button class="card setbtn" data-act="page" data-p="'+p+'"><span class="settx"><b>'+title+'</b><small class="muted">'+sub+'</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
+}
+function pageHead(title,back){
+  return '<div class="pagehead"><button class="backbtn" data-act="page" data-p="'+(back||'')+'" aria-label="Retour"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><h2>'+title+'</h2></div>';
+}
+function prefSwitch(key,title,sub){
+  var on=!(notifPrefs&&notifPrefs[key]===false);
+  return '<div class="card pushrow"><div class="pushtxt"><h3>'+title+'</h3><p class="muted small">'+sub+'</p></div><button class="sw'+(on?' on':'')+'" role="switch" aria-checked="'+on+'" aria-label="'+title+'" data-act="notifPref" data-k="'+key+'"><i></i></button></div>';
+}
+function notifPage(m){
+  var h=pageHead('Notifications','settings');
+  h+=pushCard();
+  h+='<p class="muted small" style="margin:10px 4px">Choisis ce pour quoi tu veux être prévenu(e).</p>';
+  if(isAdult(m)) h+=prefSwitch('requests','Demandes des enfants','Une demande de points ou de récompense est à valider.');
+  h+=prefSwitch('decisions','Réponses et points',isAdult(m)?'Des points te sont ajoutés ou retirés.':'Ta demande est validée ou refusée, ou des points te sont ajoutés.');
+  h+=prefSwitch('pots','Cagnottes','Invitation, validation, participation et résultat d’une cagnotte.');
+  h+=prefSwitch('planning','Planning','Une tâche t’est ajoutée au planning.');
+  return h;
+}
+function settingsPage(m){
+  var ad=isAdult(m);
+  if(page==='settings'){
+    var h=pageHead('Réglages','');
+    if(ad) h+=navRow('set-tasks','Tâches types','Ce que les enfants peuvent faire, et les points')+navRow('set-rewards','Récompenses','Ce que les points permettent d’obtenir');
+    h+=navRow('set-notifs','Notifications','Ce pour quoi tu es prévenu(e)')+navRow('set-theme','Apparence','Clair, sombre ou automatique')+navRow('set-app','Application','Confidentialité'+(ad?' et suppression':''));
+    return h;
+  }
+  if(page==='set-notifs') return notifPage(m);
+  if(page==='set-theme') return pageHead('Apparence','settings')+themeCard();
+  if(page==='set-rewards'&&ad) return pageHead('Récompenses','settings')+rewardsCompact(m);
+  if(page==='set-tasks'&&ad){
+    var ts=S.tasks.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');});
+    return pageHead('Tâches types','settings')+'<section class="card"><p class="muted small">Les enfants choisissent parmi ces tâches et envoient une photo. Les points sont ceux que tu fixes ici.</p>'+
       (ts.length?'<ul class="list">'+ts.map(function(t){return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(t.label)+'</div></div><span class="hpts plus">'+sg(t.points)+'</span><button class="link" data-act="taskEdit" data-id="'+esc(t.id)+'">Modifier</button></div></li>';}).join('')+'</ul>':'')+
       '<button class="btn block" style="margin-top:8px" data-act="taskEdit">Ajouter une tâche</button></section>';
-    var me1=mById(sess); if(me1) out+=rewardsCompact(me1);
-    out+=themeCard()+pushCard();
-    out+='<section class="card"><h3>Application</h3>'+(CFG.privacyUrl?'<p style="margin:6px 0"><a class="link" href="'+esc(CFG.privacyUrl)+'" target="_blank" rel="noopener">Politique de confidentialité</a></p>':'')+'<p class="muted small" style="margin-bottom:10px">Supprime définitivement la famille, les profils, les points et les photos sur tous les appareils.</p><button class="btn danger block" data-act="deleteFamilyAsk">Supprimer la famille et ses données</button></section>';
   }
-  return out;
+  if(page==='set-app'){
+    return pageHead('Application','settings')+'<section class="card">'+(CFG.privacyUrl?'<p style="margin:6px 0"><a class="link" href="'+esc(CFG.privacyUrl)+'" target="_blank" rel="noopener">Politique de confidentialité</a></p>':'<p class="muted small">Family Rewards</p>')+
+      (ad?'<p class="muted small" style="margin:12px 0 10px">Supprime définitivement la famille, les profils, les points et les photos sur tous les appareils.</p><button class="btn danger block" data-act="deleteFamilyAsk">Supprimer la famille et ses données</button>':'')+'</section>';
+  }
+  page=null; return '';
+}
+async function loadNotifPrefs(){
+  try{ var r=await sb.rpc('get_notif_prefs'); if(!r.error&&r.data&&typeof r.data==='object'){ notifPrefs=r.data; render(); } }catch(e){}
 }
 function render(){
   var a=document.activeElement;
@@ -757,14 +801,15 @@ function render(){
   var tabs=tabsFor(m).map(function(t){return t[0];});
   if(tabs.indexOf(tab)<0) tab='home';
   var body='';
-  if(tab==='home') body=isAdult(m)?homeAdult(m):homeSelf(m);
+  if(page&&(tab==='family'||tab==='me')) body=settingsPage(m);
+  if(body){}
+  else if(tab==='home') body=isAdult(m)?homeAdult(m):homeSelf(m);
   else if(tab==='approve') body=approveView();
   else if(tab==='rank') body=rankView(m);
   else if(tab==='rewards') body=rewardsView(m);
   else if(tab==='family') body=familyView();
   else if(tab==='me') body=meView(m);
   else if(tab==='cal') body=calView(m);
-  if(tab==='me') body+=themeCard()+pushCard();
   $app.innerHTML=topbar(m)+'<main>'+banners()+body+'</main>'+tabbar(m);
   if(tab==='approve') loadPhotos();
   if(sheet&&(sheet.type==='member'||sheet.type==='pot')) renderSheet();
@@ -854,7 +899,7 @@ function sheetBody(){
   }
   if(s.type==='avatar'){
     var am=mById(s.id); if(!am) return '';
-    var cfg=s.cfg, prevM={name:am.name,hue:am.hue,avatar:s.photo||(cfg?JSON.stringify(cfg):null)};
+    var cfg=s.cfg, prevM={name:am.name,hue:am.hue,avatar:s.photo||(cfg?JSON.stringify(avLimit(cfg)):null)};
     var AVTABS=[['face','Visage','<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/><path d="M8.5 15Q12 18 15.5 15"/>'],
       ['hair','Cheveux','<path d="M5 20V12a7 7 0 0 1 14 0v8"/><path d="M5 12Q12 10 19 12M9 6Q8 10 8 13M15 6Q16 10 16 13"/>'],
       ['beard','Barbe','<path d="M5 8Q5 20 12 21Q19 20 19 8"/><path d="M9 13Q12 11 15 13M10 16Q12 17.4 14 16"/>'],
@@ -935,7 +980,13 @@ async function decide(kind,id,status){
 async function act(name,ds){
   var m=mById(sess);
   switch(name){
-    case 'tab': tab=ds.tab; render(); window.scrollTo(0,0); break;
+    case 'tab': tab=ds.tab; page=null; render(); window.scrollTo(0,0); break;
+    case 'page': page=ds.p||null; if(page==='set-notifs'){ loadNotifPrefs(); pushRefreshState(); } render(); window.scrollTo(0,0); break;
+    case 'notifPref': {
+      var k=ds.k, on=(notifPrefs&&notifPrefs[k]===false);
+      notifPrefs=Object.assign({},notifPrefs||{}); notifPrefs[k]=on; render();
+      try{ var r=await sb.rpc('set_notif_pref',{p_key:k,p_on:on}); if(r.error) throw r.error; }catch(e){ notifPrefs[k]=!on; render(); toast('Impossible d’enregistrer pour le moment.'); }
+      break; }
     case 'logout': await leaveFamily(); break;
     case 'welcome': welcomeMode=ds.m; rerender(); break;
     case 'retry': bootError=''; booted=false; render(); boot(); break;
@@ -975,10 +1026,10 @@ async function act(name,ds){
     case 'avatarEdit': {
       var am0=mById(ds.id); if(!am0) break;
       var c0=avParse(am0.avatar), ph0=(am0.avatar&&!c0&&am0.avatar.indexOf('data:image/jpeg;base64,')===0)?am0.avatar:null;
-      openSheet({type:'avatar',id:ds.id,cfg:c0?avLimit(c0):(ph0?null:Object.assign({},AV_DEF,{b:(am0.hue||0)%AV.bg.length})),photo:ph0});
+      openSheet({type:'avatar',id:ds.id,cfg:c0?avLimit(c0):(ph0?null:avLimit(Object.assign({},AV_DEF,{b:(am0.hue||0)%AV.bg.length}))),photo:ph0});
       break; }
     case 'avMode':
-      if(ds.mode==='avatar'){ sheet.cfg=sheet.cfg||Object.assign({},AV_DEF); sheet.photo=null; }
+      if(ds.mode==='avatar'){ sheet.cfg=sheet.cfg||avLimit(Object.assign({},AV_DEF)); sheet.photo=null; }
       else { sheet.cfg=null; sheet.photo=null; sheet.letter=true; }
       avRender(); break;
     case 'calPrev': calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1); render(); break;
@@ -1000,7 +1051,7 @@ async function act(name,ds){
       if(sheet&&sheet.cfg){ sheet.cfg[ds.k]=parseInt(ds.i,10); sheet.photo=null; avRender(); }
       break;
     case 'avSave': {
-      var val=sheet.photo||(sheet.cfg?JSON.stringify(sheet.cfg):null), aid=sheet.id;
+      var val=sheet.photo||(sheet.cfg?JSON.stringify(avLimit(sheet.cfg)):null), aid=sheet.id;
       if(await w(async function(){ dbErr(await sb.rpc('set_avatar',{p_member:aid,p_avatar:val})); })){ closeSheet(); toast('Avatar enregistré !'); }
       break; }
     case 'goalSet':
@@ -1455,6 +1506,7 @@ function potSheetBody(s){
 
 /* ---------- notifications (web push) ---------- */
 var pushState='', pushBusy=false, pushSnoozed=false;
+function isNative(){ try{ return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()); }catch(e){ return false; } }
 function isIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1); }
 function isStandalone(){ try{ return navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches); }catch(e){ return false; } }
 function pushCapable(){ return !!(CFG.vapidPublicKey&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window); }
@@ -1466,7 +1518,7 @@ function pushSnoozedNow(){
 function pushSnooze(){ pushSnoozed=true; try{ localStorage.setItem('pf-push-later',String(Date.now())); }catch(e){} }
 async function pushRefreshState(){
   var st='';
-  if(!CFG.vapidPublicKey) st='';
+  if(!CFG.vapidPublicKey||isNative()) st='';
   else if(isIOS()&&!isStandalone()) st='install';
   else if(!pushCapable()) st='';
   else if(Notification.permission==='denied') st='denied';

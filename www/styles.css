@@ -540,3 +540,20 @@ html,body{overflow-x:hidden;max-width:100%}
 .pc small{grid-area:p;justify-self:end;align-self:center}
 
 .seg4 label span{padding-left:4px;padding-right:4px;font-size:14px}
+
+/* Bandeau du haut : fond plein, ne recouvre plus le début du contenu (iPad et iPhone) */
+.topbar{background:var(--bg)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;-webkit-mask-image:none!important;mask-image:none!important;margin-bottom:10px!important;padding-top:10px!important;padding-bottom:12px!important;border-radius:0!important;box-shadow:0 8px 10px -8px rgba(0,0,0,.12)!important}
+.topbar .avatar{box-shadow:0 0 0 3px var(--accent)!important}
+
+/* Fiches (profil, récompense…) : ne montent plus sous l'heure et la batterie, la croix reste accessible */
+.sheet{max-height:76%!important}
+@supports (height:1dvh){.sheet{max-height:76dvh!important}}
+.sheet .close{position:sticky!important;top:0!important;float:right;margin:-8px -4px 0 8px;z-index:3}
+
+/* Barre du haut (avatar, « Salut », Quitter) : elle fait partie de la page, défile avec elle
+   et se range au-dessus du contenu. Elle ne reste plus collée en haut et ne cache plus la carte des points. */
+.topbar{position:static!important;top:auto!important;z-index:auto!important;background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;margin-top:8px!important;margin-bottom:12px!important;padding-top:4px!important;padding-bottom:4px!important}
+.pagehead{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
+.pagehead h2{margin:0;padding:0;font-size:24px}
+.backbtn{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.setbtn .chev{transform:none!important}

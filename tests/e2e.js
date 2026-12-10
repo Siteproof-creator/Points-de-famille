@@ -50,11 +50,23 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   await mom.click('[data-act=closeSheet] >> nth=1').catch(() => {});
   await mom.keyboard.press('Escape');
   // tâches + récompense
+  check('Famille adulte : ligne Réglages › (pas de réglages dépliés)', (await mom.locator('[data-act=page][data-p=settings]').count()) === 1 && (await mom.locator('[data-act=taskEdit]').count()) === 0);
+  await mom.click('[data-act=page][data-p=settings]');
+  const stx = await text(mom, 'main');
+  check('Page Réglages adulte : tâches, récompenses, notifications, apparence, application', ['Tâches types','Récompenses','Notifications','Apparence','Application'].every(w => stx.includes(w)));
+  await mom.click('[data-p=set-notifs]');
+  const ntx = await text(mom, 'main');
+  check('Page Notifications adulte : 4 interrupteurs', (await mom.locator('[data-act=notifPref]').count()) === 4 && ntx.includes('Demandes des enfants'));
+  await mom.click('.backbtn');
+  await mom.click('[data-p=set-tasks]');
   for (const [l, p] of [['Ranger sa chambre', 5], ['Mettre la table', 3], ['Sortir les poubelles', 4]]) {
     await mom.click('[data-act=taskEdit]:not([data-id])'); await mom.fill('#f-label', l); await mom.fill('#f-pts', String(p)); await submitSheet(mom);
   }
   check('3 tâches créées', fake.t.tasks.length === 3, fake.t.tasks.length);
-  await mom.click('[data-tab=rewards]'); await mom.click('[data-act=rewardEdit]');
+  check('adulte : plus d’onglet Récompenses, 5 onglets', (await mom.locator('[data-tab=rewards]').count()) === 0 && (await mom.locator('.tabbar .tab').count()) === 5);
+  await mom.click('.backbtn'); await mom.click('[data-p=set-rewards]');
+  check('Réglages > Récompenses : bouton Ajouter avec bouton Ajouter', (await text(mom, '.rwsmall')).includes('Ajouter une récompense'));
+  await mom.click('.rwsmall [data-act=rewardEdit]:not([data-id])');
   await mom.fill('#f-label', 'Film du soir'); await mom.fill('#f-cost', '10'); await submitSheet(mom);
   check('récompense créée', fake.t.rewards.length === 1);
   await mom.screenshot({ path: path.join(__dirname, 'out-rewards-adult.png') });
@@ -100,7 +112,9 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   // ---- Récompense
   await kid.click('[data-tab=rewards]');
   check('récompense trop chère : encore X points', (await text(kid, '.reward')).includes('Encore'));
-  await mom.click('[data-tab=home]'); await mom.click('.mrow:has-text("Léo") [data-act=adjust][data-sign="1"]');
+  await mom.click('[data-tab=home]');
+  check('accueil adulte : carte « À faire » et famille compacte', (await text(mom, 'main')).includes('À faire') && (await mom.locator('.pc').count()) >= 2);
+  await mom.click('.pc:has-text("Léo")'); await mom.click('#sheetRoot [data-act=adjust][data-sign="1"]');
   await mom.fill('#f-pts', '10'); await mom.fill('#f-label', 'Bonus'); await submitSheet(mom);
   check('l’adulte ajoute des points directement', fake.t.entries.some((e) => e.label === 'Bonus' && e.status === 'approved'));
   await refresh(kid); await kid.click('[data-act=redeemAsk]'); await kid.click('[data-act=redeemGo]'); await kid.waitForTimeout(600);
@@ -110,12 +124,177 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   check('l’adulte valide la récompense', fake.t.redemptions[0].status === 'approved');
   await refresh(kid); await kid.click('[data-tab=home]');
   check('solde de Léo après récompense', (await text(kid, '.big')).trim() === String(pts + 10 - 10), await text(kid, '.big'));
+  check('récompense validée affichée en grand chez l’enfant', (await text(kid, '.prize')).includes('Bravo'));
+  await kid.click('[data-act=rewardUsed]'); await kid.waitForTimeout(600); await refresh(kid);
+  check('bouton Récupérée : enregistré et carte disparue', !!fake.t.redemptions[0].used_at && (await kid.$('.prize')) === null);
+
+  // ---- Avatar
+  await kid.click('[data-tab=me]'); await kid.click('[data-act=avatarEdit]:has-text("Mon avatar")');
+  check('éditeur d’avatar ouvert', (await text(kid, '#sheetRoot')).includes('Forme du visage'));
+  await kid.waitForTimeout(900); await kid.screenshot({ path: path.join(__dirname, 'out-ed1.png') });
+  await kid.evaluate(() => { document.querySelector('#sheetRoot .sheet').dataset.keep = '1'; });
+  await kid.click('#sheetRoot [data-act=avTab][data-tab=hair]'); await kid.click('#sheetRoot .avopt:has-text("Pointus")');
+  check('l’éditeur ne se recrée pas à chaque choix (pas de saut)', (await kid.locator('#sheetRoot .sheet[data-keep="1"]').count()) === 1);
+  check('un seul choix surligné pour la coupe', (await kid.locator('#sheetRoot .avopt.on').count()) === 1 && (await text(kid, '#sheetRoot .avopt.on')).includes('Pointus')); await kid.screenshot({ path: path.join(__dirname, 'out-ed2.png') });
+  await kid.click('#sheetRoot [data-act=avTab][data-tab=acc]'); await kid.click('#sheetRoot .avopt:has-text("Couronne")');
+  await kid.click('#sheetRoot [data-act=avSave]'); await kid.waitForTimeout(600);
+  const leoAv = fake.t.members.find((m) => m.name === 'Léo').avatar;
+  check('avatar enregistré (coiffure + accessoire)', leoAv && JSON.parse(leoAv).h === 4 && JSON.parse(leoAv).ha === 6, String(leoAv));
+  check('avatar affiché en haut', (await kid.locator('.topbar .avatar.pic svg').count()) === 1);
+  await kid.screenshot({ path: path.join(__dirname, 'out-avatar.png') });
+  await kid.click('.topbar .avbtn');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADq0o3cVqAAAAAElFTkSuQmCC', 'base64');
+  await kid.setInputFiles('#f-avphoto', { name: 'p.png', mimeType: 'image/png', buffer: png }); await kid.waitForTimeout(500);
+  await kid.click('#sheetRoot [data-act=avSave]'); await kid.waitForTimeout(600);
+  check('photo de profil enregistrée', String(fake.t.members.find((m) => m.name === 'Léo').avatar).startsWith('data:image/jpeg;base64,'));
+  check('photo affichée', (await kid.locator('.topbar .avatar.pic img').count()) === 1);
+  await kid.click('.topbar .avbtn'); await kid.click('#sheetRoot [data-act=avMode][data-mode=avatar]'); await kid.click('#sheetRoot [data-act=avSave]'); await kid.waitForTimeout(500);
+  await mom.click('[data-tab=family]'); await mom.click('.mrow:has-text("Léo") [data-act=editMember]'); await mom.click('#sheetRoot [data-act=avatarEdit]');
+  await mom.click('#sheetRoot [data-act=avTab][data-tab=hair]'); await mom.click('#sheetRoot .avopt:has-text("Afro")'); await mom.click('#sheetRoot [data-act=avSave]'); await mom.waitForTimeout(500);
+  check('un adulte peut changer l’avatar d’un enfant', JSON.parse(fake.t.members.find((m) => m.name === 'Léo').avatar).h === 12);
+  await mom.click('[data-tab=family]');
+  const famTxt = await text(mom, 'main');
+  check('Famille adulte : partie « Toi » avec niveau, objectif, historique, sans badges', famTxt.includes('Toi') && famTxt.includes('Niveau') && famTxt.includes('Mon objectif') && famTxt.includes('Mon historique') && !famTxt.includes('Badges'), famTxt.slice(0, 120));
+  check('« Toi » placée entre Membres et Réglages', famTxt.indexOf('Membres') < famTxt.indexOf('Toi') && famTxt.indexOf('Toi') < famTxt.indexOf('Réglages'));
+  await mom.screenshot({ path: path.join(__dirname, 'out-famille-toi.png'), fullPage: true });
+  await mom.click('[data-tab=home]');
+
+  // ---- Calendrier
+  await mom.click('[data-tab=cal]');
+  check('adulte : bouton Ajouter au planning', (await mom.locator('[data-act=evNew]').count()) === 1);
+  await mom.click('[data-act=evNew]');
+  await mom.selectOption('#f-task', { label: 'Mettre la table' });
+  await mom.check('#sheetRoot input[name=who] >> nth=0');
+  await mom.fill('#f-time', '18:30');
+  await mom.click('#sheetRoot button[type=submit]'); await mom.waitForTimeout(700);
+  const evs = fake.t.events;
+  check('événement créé avec heure et personne', evs.length === 1 && evs[0].title === 'Mettre la table' && evs[0].start_time === '18:30:00' && evs[0].member_ids.length === 1, JSON.stringify(evs));
+  await mom.screenshot({ path: path.join(__dirname, 'out-cal-adult.png') });
+  check('le planning affiche la tâche', (await text(mom, 'main')).includes('Mettre la table') && (await text(mom, 'main')).includes('18:30'));
+  await mom.click('[data-act=evNew]'); await mom.fill('#f-title', 'Sortir le chien'); await mom.click('#sheetRoot button[type=submit]'); await mom.waitForTimeout(500);
+  check('refus sans personne', fake.t.events.length === 1 && (await text(mom, '#sheetRoot')).includes('au moins une personne'));
+  // ---- Répétition
+  check('formulaire : choix Répéter (4 boutons)', (await mom.locator('#sheetRoot input[name=repeat]').count()) === 4);
+  await mom.check('#sheetRoot input[name=who] >> nth=0');
+  await mom.locator('#sheetRoot input[name=repeat][value=week]').check({ force: true });
+  await mom.click('#sheetRoot button[type=submit]'); await mom.waitForTimeout(700);
+  const rep = fake.t.events.find((x) => x.title === 'Sortir le chien');
+  check('événement répété chaque semaine enregistré', rep && rep.repeat === 'week', JSON.stringify(rep));
+  check('liste : affiche « Chaque semaine »', (await text(mom, 'main')).includes('Chaque semaine'));
+  const d0 = new Date(rep.day + 'T12:00:00'), d7 = new Date(d0.getTime() + 7 * 864e5), d8 = new Date(d0.getTime() + 8 * 864e5);
+  const dk = (d) => d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  const goDay = async (d) => { const k = dk(d); if (!(await mom.locator('[data-day="' + k + '"]').count())) await mom.click('[data-act=calNext]'); await mom.click('[data-day="' + k + '"]'); await mom.waitForTimeout(250); return text(mom, 'main'); };
+  check('revient 7 jours plus tard', (await goDay(d7)).includes('Sortir le chien'));
+  check('pas le lendemain de cette semaine-là', !(await goDay(d8)).includes('Sortir le chien'));
+  await mom.screenshot({ path: path.join(__dirname, 'out-cal-repeat.png') });
+  await mom.click('#sheetRoot .close').catch(() => {}); await mom.waitForTimeout(250);
+  await refresh(kid); await kid.click('[data-tab=cal]'); await kid.waitForTimeout(400);
+  const kidCal = await text(kid, 'main');
+  check('enfant : voit le planning sans pouvoir ajouter', kidCal.includes('Mettre la table') && (await kid.locator('[data-act=evNew],[data-act=evEdit]').count()) === 0, kidCal.slice(0, 160));
+  await kid.screenshot({ path: path.join(__dirname, 'out-cal.png') });
+  await kid.click('[data-tab=home]');
+
+  // ---- Onglet Moi
+  check('enfant : 5 onglets dont Planning au centre', (await kid.locator('.tabbar .tab').count()) === 5 && (await kid.locator('.tabbar .tab').nth(2).getAttribute('data-tab')) === 'cal');
+  await kid.click('[data-tab=me]');
+  const meTxt = await text(kid, 'main');
+  check('Moi : niveau, série, badges, historique', ['Niveau', 'Série', 'Badges', 'Mon historique'].every((k) => meTxt.includes(k)), meTxt.slice(0, 200));
+  await kid.click('[data-act=goalSet]'); await kid.waitForTimeout(600);
+  check('Moi : objectif enregistré', !!fake.t.members.find((m) => m.name === 'Léo').goal_reward_id);
+  await kid.screenshot({ path: path.join(__dirname, 'out-moi.png') });
+  await kid.click('[data-act=page][data-p=settings]');
+  check('enfant : Réglages sans tâches ni récompenses', !(await text(kid, 'main')).includes('Tâches types'));
+  await kid.click('[data-p=set-notifs]');
+  check('Notifications enfant : 3 interrupteurs, sans demandes', (await kid.locator('[data-act=notifPref]').count()) === 3 && !(await text(kid, 'main')).includes('Demandes des enfants'));
+  await kid.click('.backbtn');
+  await kid.click('[data-p=set-theme]');
+  check('Réglages > Apparence', (await kid.locator('.themecard [data-act=theme]').count()) === 3);
+  await kid.click('.themecard [data-v=dark]'); await kid.waitForTimeout(200);
+  check('mode sombre appliqué et mémorisé', (await kid.getAttribute('html', 'data-theme')) === 'dark' && (await kid.evaluate(() => localStorage.getItem('pf-theme'))) === 'dark');
+  await kid.click('.themecard [data-v=light]'); await kid.waitForTimeout(200);
+  check('mode clair appliqué', (await kid.getAttribute('html', 'data-theme')) === 'light');
+  await kid.click('.themecard [data-v=auto]'); await kid.waitForTimeout(200);
+  check('mode auto : plus de réglage forcé', (await kid.getAttribute('html', 'data-theme')) === null && (await kid.evaluate(() => localStorage.getItem('pf-theme'))) === null);
+  await kid.click('[data-tab=me]');
+  await kid.click('[data-act=goalClear]'); await kid.waitForTimeout(400);
+  await kid.click('[data-tab=home]');
 
   // ---- Classement
   await kid.click('[data-tab=rank]');
   check('classement avec « (toi) »', (await text(kid, '.rname >> nth=0') + (await kid.content())).includes('(toi)'));
   await kid.click('[data-act=rank][data-p=all]');
   check('classement : période Total', (await text(kid, '.card')).includes('depuis le début'));
+  // l'enfant touche une personne du classement : derniers points gagnés, sans boutons d'adulte
+  await kid.click('button.rrow >> nth=0'); await kid.waitForTimeout(300);
+  const ro = await text(kid, '#sheetRoot');
+  check('enfant : fiche en lecture seule avec derniers points', ro.includes('Derniers points gagnés') && !ro.includes('Retirer') && !ro.includes('Supprimer'));
+  await kid.click('[data-act=closeSheet] >> nth=1').catch(() => {}); await kid.waitForTimeout(300);
+
+  // ---- Cagnottes
+  {
+    const famId = fake.t.families[0].id;
+    const leoId = fake.t.members.find((m) => m.name === 'Léo').id, momId = fake.t.members.find((m) => m.name === 'Maman').id;
+    const addPts = (mid, n) => fake.t.entries.push({ id: 'seed-' + Math.random(), family_id: famId, member_id: mid, label: 'Seed', points: n, status: 'approved', created_by: momId, created_at: new Date().toISOString(), decided_at: new Date().toISOString() });
+    addPts(leoId, 17); addPts(momId, 30);
+    const closeIt = async (p) => { await p.click('#sheetRoot .close').catch(() => {}); await p.waitForTimeout(250); };
+    const bigOf = async (p) => (await text(p, '.big')).trim();
+    await refresh(kid); await kid.click('[data-tab=home]'); await refresh(mom); await mom.click('[data-tab=home]');
+    check('Léo a 20 points', (await bigOf(kid)) === '20', await bigOf(kid));
+    check('bouton « Regrouper nos points » chez l’enfant', (await kid.locator('.hero [data-act=potNew]').count()) === 1);
+    await kid.click('.hero [data-act=potNew]'); await kid.waitForSelector('#f-amount');
+    check('création : les autres membres sont invités par défaut', (await kid.locator('#sheetRoot input[name=inv]:checked').count()) === 2);
+    await kid.fill('#f-name', 'Parc'); await kid.fill('#f-amount', '15'); await submitSheet(kid);
+    const pot1 = fake.t.pots[0];
+    check('cagnotte d’un enfant : en attente d’un adulte', !!pot1 && pot1.status === 'pending', JSON.stringify(pot1));
+    await refresh(kid);
+    check('les 15 points sont mis de côté chez Léo', (await bigOf(kid)) === '5', await bigOf(kid));
+    await refresh(mom); await mom.click('[data-tab=approve]');
+    check('l’adulte voit la cagnotte à valider', (await text(mom, 'main')).includes('Cagnottes à valider'));
+    await mom.click('[data-act=potApprove]'); await mom.waitForTimeout(600);
+    check('l’adulte valide la cagnotte', pot1.status === 'active');
+    await mom.click('[data-tab=home]'); await mom.click('.potopen'); await mom.waitForSelector('[data-act=potRewardEdit]');
+    await mom.click('.potacts [data-act=potRewardEdit], #sheetRoot > .sheet > [data-act=potRewardEdit]').catch(() => {});
+    if (!(await mom.locator('#f-cost').count())) await mom.click('[data-act=potRewardEdit]:not([data-id])');
+    await mom.fill('#f-label', 'Parc de jeux'); await mom.fill('#f-cost', '30'); await submitSheet(mom);
+    await mom.click('[data-act=potRewardEdit]:not([data-id])'); await mom.fill('#f-label', 'Cinéma'); await mom.fill('#f-cost', '100'); await submitSheet(mom);
+    check('l’adulte ajoute des récompenses à la cagnotte', fake.t.pot_rewards.length === 2, fake.t.pot_rewards.length);
+    await closeIt(mom);
+    check('l’adulte voit l’invitation', (await mom.locator('[data-act=potJoin]').count()) >= 1);
+    await mom.click('.invite [data-act=potJoin]'); await mom.fill('#f-amount', '15'); await submitSheet(mom);
+    check('l’adulte participe avec 15 points', fake.t.pot_members.some((x) => x.member_id === momId && x.status === 'in' && x.amount === 15));
+    await closeIt(mom);
+    await refresh(kid); await kid.click('.potopen'); await kid.waitForSelector('.potrw');
+    check('l’enfant voit les récompenses et ce qui manque pour le cinéma', (await text(kid, '#sheetRoot')).includes('Encore 70'));
+    await kid.click('[data-act=potChoose]'); await kid.waitForTimeout(600);
+    check('choix de l’enfant : à valider par un adulte', pot1.status === 'claiming', pot1.status);
+    await closeIt(kid);
+    await refresh(mom); await mom.click('[data-tab=approve]');
+    check('l’adulte voit le choix à valider', (await text(mom, 'main')).includes('Choix de cagnotte à valider'));
+    await mom.click('[data-act=potClaimOk]'); await mom.waitForTimeout(600);
+    check('cagnotte terminée, 30 points dépensés', pot1.status === 'done' && fake.t.pot_members.filter((x) => x.pot_id === pot1.id && x.status === 'in').reduce((a, x) => a + x.amount, 0) === 30);
+    await refresh(kid); await kid.click('[data-tab=home]');
+    check('carte Bravo chez l’enfant', (await text(kid, '.prize')).includes('Parc de jeux'));
+    await kid.click('[data-act=potUsed]'); await kid.waitForTimeout(600); await refresh(kid);
+    check('bouton Récupérée de la cagnotte', !!pot1.used_at && (await kid.locator('.prize').count()) === 0);
+    // annulation + participation partielle
+    await mom.click('[data-tab=home]'); await mom.click('.section-title [data-act=potNew]'); await mom.waitForSelector('#f-amount');
+    await mom.fill('#f-name', 'Sortie'); await mom.fill('#f-amount', '5'); await submitSheet(mom);
+    const pot2 = fake.t.pots[1];
+    check('cagnotte d’un adulte : active tout de suite', !!pot2 && pot2.status === 'active');
+    await refresh(kid); await kid.click('.invite [data-act=potJoin]'); await kid.fill('#f-amount', '3'); await submitSheet(kid);
+    await closeIt(kid); await refresh(kid);
+    check('participation partielle : 3 points mis de côté', (await bigOf(kid)) === '2', await bigOf(kid));
+    await mom.click('[data-tab=home]'); await mom.click('.potopen'); await mom.click('[data-act=potCancelAsk]'); await mom.click('[data-act=potCancelGo]'); await mom.waitForTimeout(600);
+    check('annulation : cagnotte annulée', pot2.status === 'cancelled');
+    await refresh(kid);
+    check('annulation : les points sont rendus', (await bigOf(kid)) === '5', await bigOf(kid));
+    await closeIt(mom); await closeIt(kid); await kid.click('[data-tab=home]').catch(() => {});
+    await mom.click('[data-tab=rank]');
+    check('classement : podium avec champion', (await mom.locator('.podium .pod').count()) >= 2 && (await text(mom, '.crown')).includes('Champion'));
+    await mom.screenshot({ path: path.join(__dirname, 'out-rank-podium.png') });
+    await mom.click('[data-tab=home]');
+    await kid.screenshot({ path: path.join(__dirname, 'out-kid-pots.png') });
+  }
 
   // ---- Amandine (adulte)
   const ama = await device('amandine');
@@ -143,6 +322,7 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
 
   // ---- Supprimer la famille
   await mom.screenshot({ path: path.join(__dirname, 'out-family.png') });
+  await mom.click('[data-tab=family]'); await mom.click('[data-act=page][data-p=settings]'); await mom.click('[data-p=set-app]');
   await mom.click('[data-act=deleteFamilyAsk]'); await mom.fill('#f-confirm', 'oups'); await submitSheet(mom);
   check('suppression demande la confirmation', fake.t.families.length === 1);
   await mom.fill('#f-confirm', 'supprimer'); await submitSheet(mom);
