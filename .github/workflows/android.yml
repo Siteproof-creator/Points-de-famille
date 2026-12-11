@@ -34,6 +34,12 @@ jobs:
           npm install --no-audit --no-fund
           npm run vendor
 
+      - name: Installer l'outil pour fabriquer les icônes
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
+          convert -version | head -1
+
       - name: Créer le projet Android (Capacitor 8 pour Android 16, exigé par Google Play)
         run: |
           npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8
