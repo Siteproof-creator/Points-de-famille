@@ -36,7 +36,7 @@ jobs:
 
       - name: Créer le projet Android (Capacitor 8 pour Android 16, exigé par Google Play)
         run: |
-          npm install --no-save --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8
+          npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8
           npx cap add android
           APP_VERSION="${{ inputs.version }}" APP_BUILD="${{ github.run_number }}" bash scripts/android-prepare.sh
           npx cap sync android
