@@ -63,6 +63,11 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
     await mom.click('[data-act=taskEdit]:not([data-id])'); await mom.fill('#f-label', l); await mom.fill('#f-pts', String(p)); await submitSheet(mom);
   }
   check('3 tâches créées', fake.t.tasks.length === 3, fake.t.tasks.length);
+  await mom.click('.backbtn'); await mom.click('[data-p=set-penalties]');
+  await mom.click('[data-act=penaltyEdit]:not([data-id])'); await mom.fill('#f-label', 'Dispute'); await mom.fill('#f-pts', '10'); await submitSheet(mom);
+  check('pénalité créée (10 points)', fake.t.penalties.length === 1 && fake.t.penalties[0].points === 10, JSON.stringify(fake.t.penalties));
+  check('page Pénalités : la raison est listée', (await text(mom, 'main')).includes('Dispute'));
+  await mom.click('.backbtn'); await mom.click('[data-p=set-tasks]');
   check('adulte : plus d’onglet Récompenses, 5 onglets', (await mom.locator('[data-tab=rewards]').count()) === 0 && (await mom.locator('.tabbar .tab').count()) === 5);
   await mom.click('.backbtn'); await mom.click('[data-p=set-rewards]');
   check('Réglages > Récompenses : bouton Ajouter avec bouton Ajouter', (await text(mom, '.rwsmall')).includes('Ajouter une récompense'));
@@ -117,6 +122,13 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   await mom.click('.pc:has-text("Léo")'); await mom.click('#sheetRoot [data-act=adjust][data-sign="1"]');
   await mom.fill('#f-pts', '10'); await mom.fill('#f-label', 'Bonus'); await submitSheet(mom);
   check('l’adulte ajoute des points directement', fake.t.entries.some((e) => e.label === 'Bonus' && e.status === 'approved'));
+  await mom.click('.pc:has-text("Léo")'); await mom.click('#sheetRoot [data-act=adjust][data-sign="-1"]');
+  await mom.click('#sheetRoot [data-act=presetPen]');
+  check('pénalité : choisir la raison remplit motif et points et coche « Retirer »', (await mom.inputValue('#f-label')) === 'Dispute' && (await mom.inputValue('#f-pts')) === '10' && await mom.isChecked('input[name=sign][value="-1"]'));
+  await submitSheet(mom);
+  check('pénalité appliquée : −10 points pour Léo', fake.t.entries.some((e) => e.label === 'Dispute' && e.points === -10 && e.status === 'approved'), JSON.stringify(fake.t.entries.map(e=>[e.label,e.points])));
+  await mom.click('.pc:has-text("Léo")'); await mom.click('#sheetRoot [data-act=adjust][data-sign="1"]');
+  await mom.fill('#f-pts', '10'); await mom.fill('#f-label', 'Pardon'); await submitSheet(mom);
   await refresh(kid); await kid.click('[data-act=redeemAsk]'); await kid.click('[data-act=redeemGo]'); await kid.waitForTimeout(600);
   check('l’enfant demande la récompense (en attente)', fake.t.redemptions[0] && fake.t.redemptions[0].status === 'pending');
   await refresh(mom); await mom.click('[data-tab=approve]');

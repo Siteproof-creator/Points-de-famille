@@ -7,7 +7,7 @@ const uuid = () => crypto.randomUUID();
 class FakeServer {
   constructor() {
     this.users = new Set(); this.links = {}; this.failures = {};
-    this.t = { families: [], members: [], tasks: [], rewards: [], entries: [], redemptions: [] };
+    this.t = { families: [], members: [], tasks: [], penalties: [], rewards: [], entries: [], redemptions: [] };
     this.objects = {};
   }
   me(uid) { return this.links[uid] || null; }
@@ -28,7 +28,7 @@ class FakeServer {
     const l = this.me(uid); if (!l) return [];
     if (table === 'member_users') return [{ member_id: l.member_id, family_id: l.family_id }];
     if (table === 'families') return this.isAdult(uid) ? this.t.families.filter((f) => f.id === l.family_id) : [];
-    return this.t[table].filter((r) => r.family_id === l.family_id);
+    return (this.t[table] || []).filter((r) => r.family_id === l.family_id);
   }
 
   table(uid, a) {
@@ -48,7 +48,7 @@ class FakeServer {
         if (!adult) return this.rls();
         r.name = String(r.name).trim(); r.name_key = norm(r.name);
         if (t.some((x) => x.family_id === fam && x.name_key === r.name_key)) return this.raise('duplicate key value violates unique constraint "members_family_id_name_key_key"');
-      } else if (table === 'tasks' || table === 'rewards') {
+      } else if (table === 'tasks' || table === 'penalties' || table === 'rewards') {
         if (!adult) return this.rls();
       } else if (table === 'entries') {
         if (!(adult || (r.member_id === l.member_id && r.status === 'pending'))) return this.rls();

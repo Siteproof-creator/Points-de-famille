@@ -3,12 +3,12 @@
 var $app=document.getElementById('app'), $sheet=document.getElementById('sheetRoot'), $toast=document.getElementById('toast');
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 var uid=function(){try{return crypto.randomUUID();}catch(e){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);});}};
-var COLL=['members','entries','rewards','redemptions','tasks','family','pots','potMembers','potRewards','events'];
+var COLL=['members','entries','rewards','redemptions','tasks','penalties','family','pots','potMembers','potRewards','events'];
 var S={}, ready={};
 COLL.forEach(function(c){S[c]=[];});
 var store=null, sb=null, slow=false, dirty=false, booted=false, bootError='', offline=false, welcomeMode='join', familyId=null, rt=null, poll=null, refreshTimer=null;
 var CFG=window.PF_CONFIG||{};
-var TABLE={members:'members',entries:'entries',rewards:'rewards',redemptions:'redemptions',tasks:'tasks',family:'families',pots:'pots',potMembers:'pot_members',potRewards:'pot_rewards',events:'events'};
+var TABLE={members:'members',entries:'entries',rewards:'rewards',redemptions:'redemptions',tasks:'tasks',penalties:'penalties',family:'families',pots:'pots',potMembers:'pot_members',potRewards:'pot_rewards',events:'events'};
 var JOIN_ERR={bad_code:'Code de famille incorrect.',no_profile:'Aucun profil à ce prénom. Demande à un adulte de t’ajouter dans l’onglet Famille.',throttled:'Trop d’essais. Réessaie dans quelques minutes.',not_signed_in:'Connexion impossible. Réessaie.'};
 var sess=null, tab='home', settingsOpen=false, page=null, notifPrefs=null, rankPeriod='week', sheet=null, toastTimer=null;
 var photoCache={}, photoLoading={}, earnPhoto=null;
@@ -767,7 +767,7 @@ function settingsPage(m){
   var ad=isAdult(m);
   if(page==='settings'){
     var h=pageHead('Réglages','');
-    if(ad) h+=navRow('set-tasks','Tâches types','Ce que les enfants peuvent faire, et les points')+navRow('set-rewards','Récompenses','Ce que les points permettent d’obtenir');
+    if(ad) h+=navRow('set-tasks','Tâches types','Ce que les enfants peuvent faire, et les points')+navRow('set-rewards','Récompenses','Ce que les points permettent d’obtenir')+navRow('set-penalties','Pénalités','Pourquoi on peut retirer des points');
     h+=navRow('set-notifs','Notifications','Ce pour quoi tu es prévenu(e)')+navRow('set-theme','Apparence','Clair, sombre ou automatique')+navRow('set-app','Application','Confidentialité'+(ad?' et suppression':''));
     return h;
   }
@@ -779,6 +779,14 @@ function settingsPage(m){
     return pageHead('Tâches types','settings')+'<section class="card"><p class="muted small">Les enfants choisissent parmi ces tâches et envoient une photo. Les points sont ceux que tu fixes ici.</p>'+
       (ts.length?'<ul class="list">'+ts.map(function(t){return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(t.label)+'</div></div><span class="hpts plus">'+sg(t.points)+'</span><button class="link" data-act="taskEdit" data-id="'+esc(t.id)+'">Modifier</button></div></li>';}).join('')+'</ul>':'')+
       '<button class="btn block" style="margin-top:8px" data-act="taskEdit">Ajouter une tâche</button></section>';
+  }
+  if(page==='set-penalties'&&ad){
+    var ps=S.penalties.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');});
+    var kid=S.members.filter(function(x){return !isAdult(x);}).sort(function(a,b){return (a.ts||0)-(b.ts||0);})[0]||m;
+    return pageHead('Pénalités','settings')+'<section class="card"><p class="muted small">Ce sont les raisons pour lesquelles on peut retirer des points. Au moment de retirer, tu choisis la raison : les points sont retirés tout seuls.</p>'+
+      (ps.length?'<ul class="list">'+ps.map(function(t){return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(t.label)+'</div></div><span class="hpts minus">−'+t.points+'</span><button class="link" data-act="penaltyEdit" data-id="'+esc(t.id)+'">Modifier</button></div></li>';}).join('')+'</ul>':'<p class="muted small" style="margin-top:8px">Aucune pénalité pour l’instant.</p>')+
+      '<button class="btn block" style="margin-top:8px" data-act="penaltyEdit">Ajouter une pénalité</button></section>'+
+      '<button class="btn primary block" style="margin-top:12px" data-act="adjust" data-id="'+esc(kid.id)+'" data-sign="-1">Retirer des points à quelqu’un</button>';
   }
   if(page==='set-app'){
     return pageHead('Application','settings')+'<section class="card">'+(CFG.privacyUrl?'<p style="margin:6px 0"><a class="link" href="'+esc(CFG.privacyUrl)+'" target="_blank" rel="noopener">Politique de confidentialité</a></p>':'<p class="muted small">Family Rewards</p>')+
@@ -822,6 +830,11 @@ function chips(list,ptsKey){
   if(!list.length) return '';
   return '<div class="chips">'+list.map(function(t){return '<button type="button" class="chip" data-act="preset" data-label="'+esc(t.label)+'" data-pts="'+t[ptsKey]+'">'+esc(t.label)+' · '+t[ptsKey]+'</button>';}).join('')+'</div>';
 }
+function penChips(){
+  var l=S.penalties.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');});
+  if(!l.length) return '';
+  return '<p class="muted small" style="margin:8px 0 4px">Pénalités</p><div class="chips">'+l.map(function(t){return '<button type="button" class="chip" data-act="presetPen" data-label="'+esc(t.label)+'" data-pts="'+t.points+'">'+esc(t.label)+' · −'+t.points+'</button>';}).join('')+'</div>';
+}
 function sortedTasks(){ return S.tasks.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');}); }
 function sheetBody(){
   var s=sheet;
@@ -843,7 +856,7 @@ function sheetBody(){
   }
   if(s.type==='adjust'){
     var opts=S.members.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);}).map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===s.id?' selected':'')+'>'+esc(x.name)+'</option>';}).join('');
-    return '<h2>Modifier les points</h2>'+chips(sortedTasks(),'points')+
+    return '<h2>Modifier les points</h2>'+chips(sortedTasks(),'points')+penChips()+
     '<form data-form="adjust"><div class="field"><label for="f-member">Pour</label><select id="f-member" name="member">'+opts+'</select></div>'+
     '<div class="field"><span class="lbl">Action</span><div class="seg"><label><input type="radio" name="sign" value="1"'+(s.sign!=='-1'?' checked':'')+'><span>Ajouter</span></label><label><input type="radio" name="sign" value="-1"'+(s.sign==='-1'?' checked':'')+'><span>Retirer</span></label></div></div>'+
     '<div class="field"><label for="f-pts">Points</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required></div>'+
@@ -875,6 +888,12 @@ function sheetBody(){
     var dt=t?(s.confirm?'<div class="mactions"><button type="button" class="btn danger" style="flex:1" data-act="taskDelGo">Supprimer</button><button type="button" class="btn" style="flex:1" data-act="delcancel">Annuler</button></div>':'<button type="button" class="btn danger block" data-act="delaskThing">Supprimer cette tâche</button>'):'';
     return '<h2>'+(t?'Modifier la tâche':'Nouvelle tâche')+'</h2><form data-form="task" data-id="'+(t?esc(t.id):'')+'"><div class="field"><label for="f-label">Tâche</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required value="'+esc(t?t.label:'')+'"></div>'+
     '<div class="field"><label for="f-pts">Points accordés</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required value="'+(t?t.points:'')+'"></div><p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button>'+dt+'</form>';
+  }
+  if(s.type==='penalty'){
+    var pn=s.id?S.penalties.find(function(x){return x.id===s.id;}):null;
+    var dpn=pn?(s.confirm?'<div class="mactions"><button type="button" class="btn danger" style="flex:1" data-act="penaltyDelGo">Supprimer</button><button type="button" class="btn" style="flex:1" data-act="delcancel">Annuler</button></div>':'<button type="button" class="btn danger block" data-act="delaskThing">Supprimer cette pénalité</button>'):'';
+    return '<h2>'+(pn?'Modifier la pénalité':'Nouvelle pénalité')+'</h2><form data-form="penalty" data-id="'+(pn?esc(pn.id):'')+'"><div class="field"><label for="f-label">Raison</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required placeholder="Ex. : Dispute" value="'+esc(pn?pn.label:'')+'"></div>'+
+    '<div class="field"><label for="f-pts">Points retirés</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required value="'+(pn?pn.points:'')+'"></div><p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button>'+dpn+'</form>';
   }
   if(s.type==='addMember'){
     return '<h2>Ajouter un membre</h2><form data-form="addMember"><div class="field"><label for="f-name">Prénom</label><input id="f-name" name="name" type="text" maxlength="30" autocomplete="off" required></div>'+
@@ -1086,6 +1105,10 @@ async function act(name,ds){
     case 'rewardEdit': openSheet({type:'reward',id:ds.id||null}); break;
     case 'rewardSuggest': openSheet({type:'reward',id:null,label:ds.label}); break;
     case 'taskEdit': openSheet({type:'task',id:ds.id||null}); break;
+    case 'penaltyEdit': openSheet({type:'penalty',id:ds.id||null}); break;
+    case 'penaltyDelGo':
+      if(await w(function(){return store.collection('penalties').doc(sheet.id).delete();})){ closeSheet(); toast('Pénalité supprimée.'); }
+      break;
     case 'addMember': openSheet({type:'addMember'}); break;
     case 'editMember': openSheet({type:'editMember',id:ds.id}); break;
     case 'delaskThing': sheet.confirm=true; renderSheet(); break;
@@ -1104,8 +1127,10 @@ async function act(name,ds){
       if(good){ closeSheet(); toast('Membre supprimé.'); }
       break;
     case 'preset':
+    case 'presetPen':
       var l=document.getElementById('f-label'), p=document.getElementById('f-pts');
       if(l) l.value=ds.label; if(p) p.value=ds.pts;
+      var sr=document.querySelector('input[name=sign][value="'+(ds.act==='presetPen'?'-1':'1')+'"]'); if(sr) sr.checked=true;
       break;
   }
 }
@@ -1230,6 +1255,12 @@ document.addEventListener('submit',async function(e){
       var tid=form.dataset.id||uid(), ot=S.tasks.find(function(x){return x.id===tid;});
       if(await w(function(){return store.collection('tasks').doc(tid).set({label:label,points:n,ts:ot?ot.ts:now});})){ closeSheet(); toast('Tâche enregistrée.'); }
     }
+    else if(kind==='penalty'){
+      if(!label){ err('Donne une raison.'); return; }
+      if(!(n>=1&&n<=1000)){ err('Entre un nombre de points entre 1 et 1000.'); return; }
+      var pid=form.dataset.id||uid(), op=S.penalties.find(function(x){return x.id===pid;});
+      if(await w(function(){return store.collection('penalties').doc(pid).set({label:label,points:n,ts:op?op.ts:now});})){ closeSheet(); toast('Pénalité enregistrée.'); }
+    }
     else if(kind==='addMember'){
       var nm=g('name'), role=g('role')==='adult'?'adult':'child';
       if(!nm){ err('Entre un prénom.'); return; }
@@ -1252,6 +1283,7 @@ document.addEventListener('submit',async function(e){
 var fromRow={
   members:function(r){return {id:r.id,name:r.name,role:r.role,hue:r.hue,goalId:r.goal_reward_id||null,avatar:r.avatar||null,ts:Date.parse(r.created_at)};},
   tasks:function(r){return {id:r.id,label:r.label,points:r.points,ts:Date.parse(r.created_at)};},
+  penalties:function(r){return {id:r.id,label:r.label,points:r.points,ts:Date.parse(r.created_at)};},
   rewards:function(r){return {id:r.id,label:r.label,cost:r.cost,ts:Date.parse(r.created_at)};},
   entries:function(r){return {id:r.id,memberId:r.member_id,taskId:r.task_id,label:r.label,points:r.points,status:r.status,photo:!!r.photo_path,ts:Date.parse(r.created_at),decidedTs:r.decided_at?Date.parse(r.decided_at):null};},
   redemptions:function(r){return {id:r.id,memberId:r.member_id,rewardId:r.reward_id,label:r.label,cost:r.cost,status:r.status,ts:Date.parse(r.created_at),decidedTs:r.decided_at?Date.parse(r.decided_at):null,usedTs:r.used_at?Date.parse(r.used_at):null};},
@@ -1273,11 +1305,12 @@ function makeStore(){
   var rowOut={
     members:function(id,d){return {id:id,family_id:familyId,name:d.name,role:d.role,hue:d.hue||0};},
     tasks:function(id,d){return {id:id,family_id:familyId,label:d.label,points:d.points};},
+    penalties:function(id,d){return {id:id,family_id:familyId,label:d.label,points:d.points};},
     rewards:function(id,d){return {id:id,family_id:familyId,label:d.label,cost:d.cost};},
     entries:function(id,d){return {id:id,family_id:familyId,member_id:d.memberId,task_id:d.taskId||null,label:d.label,points:d.points,status:d.status||'pending',photo_path:d.photo?path(id):null};},
     redemptions:function(id,d){return {id:id,family_id:familyId,member_id:d.memberId,reward_id:d.rewardId,label:d.label,cost:d.cost,status:d.status||'pending'};}
   };
-  var upsertable={tasks:true,rewards:true};
+  var upsertable={tasks:true,penalties:true,rewards:true};
   return {collection:function(name){ return {doc:function(id){ return {
     set:async function(d){
       if(name==='photos'){
@@ -1337,7 +1370,7 @@ function onVisible(){ if(document.visibilityState==='visible') loadAll(); }
 function startData(){
   if(rt||!sb) return;
   rt=sb.channel('pf-'+familyId);
-  ['members','entries','rewards','redemptions','tasks','pots','pot_members','pot_rewards','events'].forEach(function(t){
+  ['members','entries','rewards','redemptions','tasks','penalties','pots','pot_members','pot_rewards','events'].forEach(function(t){
     rt.on('postgres_changes',{event:'*',schema:'public',table:t},scheduleRefresh);
   });
   rt.subscribe();
