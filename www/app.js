@@ -450,17 +450,16 @@ function homeSelf(m){
   if(chosen&&chosen.cost>bal) next=chosen;
   var goal='';
   if(!rs.length) goal='<p class="muted small">Les adultes n’ont pas encore ajouté de récompenses.</p>';
-  else if(next) goal='<div class="goal"><div class="goal-top"><span>'+(chosen&&next===chosen?'Mon objectif':'Prochaine récompense')+' : <strong>'+esc(next.label)+'</strong></span><strong class="tnum">encore '+(next.cost-bal)+'</strong></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,bal/next.cost*100))+'%"></i></div></div>';
-  else goal='<div class="goal"><p>Tu as assez de points pour toutes les récompenses.</p></div>';
+  else if(next) goal='<section class="card goalcard"><div class="goalhead">'+ibub('gift','blue')+'<div><strong>'+esc(next.label)+'</strong><small>'+(chosen&&next===chosen?'Mon objectif':'Prochaine récompense')+' · encore '+(next.cost-bal)+' '+ptsWord(next.cost-bal)+' !</small></div></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,bal/next.cost*100))+'%"></i></div></section>';
+  else goal='<section class="card goalcard"><p>Tu as assez de points pour toutes les récompenses.</p></section>';
   var star='<span class="starbadge" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.75l-6.172 3.245 1.179-6.873-4.993-4.867 6.9-1.002L12 2l3.086 6.253 6.9 1.002-4.993 4.867 1.179 6.873z"/></svg></span>';
   var spark='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6"/></svg>';
   var quick='<div class="quick"><button class="qt" data-act="tab" data-tab="rank"><span class="qi gold">'+ICON.trophy+'</span><span class="qx"><b>Classement</b><small>Qui est en tête ?</small></span></button>'+
     '<button class="qt" data-act="tab" data-tab="me"><span class="qi">'+ICON.user+'</span><span class="qx"><b>Mon profil</b><small>Historique</small></span></button></div>';
   return '<section class="card hero">'+star+'<div class="eyebrow">Tes points</div><div class="big">'+bal+'</div>'+
     (wait>0?'<p class="muted small">+'+wait+' '+ptsWord(wait)+' en attente de validation</p>':'')+
-    '<button class="btn primary block bigbtn" data-act="openEarn">'+spark+'<span>Gagner des points</span></button>'+goal+
-    '<button class="btn block" data-act="potNew">Regrouper nos points</button></section>'+
-    quick+prizeCards(m)+potsSection(m);
+    '<button class="btn primary block bigbtn" data-act="openEarn">'+spark+'<span>Gagner des points</span></button></section>'+goal+
+    quick+'<button class="btn block" data-act="potNew" style="margin:0 0 14px">Regrouper nos points</button>'+prizeCards(m)+potsSection(m);
 }
 
 /* ---------- onglet « Moi » (enfants) ---------- */
@@ -527,7 +526,7 @@ function meView(m){
   var badges='<section class="card"><h3>Badges <span class="muted small">'+got+' / '+bd.length+'</span></h3><div class="badges">'+bd.map(function(b){
     return '<div class="bdg'+(b[3]?' on':'')+'"><div class="bdg-i">'+b[0]+'</div><div class="bdg-t">'+b[1]+'</div><div class="bdg-h">'+(b[3]?'Obtenu':b[2])+'</div></div>';
   }).join('')+'</div></section>';
-  return meHeader(m)+levelCard(m)+strk+objectiveCard(m)+badges+
+  return meHeader(m)+codeCard(false)+levelCard(m)+strk+objectiveCard(m)+badges+
     '<section class="card"><h3>Mon historique</h3>'+historyHtml(m.id,{limit:30})+'</section>'+settingsRow();
 }
 /* ---------- calendrier familial ---------- */
@@ -604,28 +603,38 @@ function todoItems(){
 }
 function homeAdult(m){
   var ms=S.members.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
-  var items=todoItems(), shown=items.slice(0,6);
-  var out='<section class="card todo"><div class="section-title"><h3>À faire</h3>'+(items.length?'<span class="pill pending">'+items.length+'</span>':'')+'</div>';
-  if(!items.length) out+='<p class="muted small" style="margin-top:6px">Tout est à jour. Rien n’attend ta validation.</p>';
-  else {
+  var items=todoItems(), shown=items.slice(0,6), out='';
+  if(!items.length){
+    out+='<section class="card calm">'+ibub('check','blue')+'<div><h3>Tout est à jour</h3><p class="muted small">Rien n’attend ta validation.</p></div></section>';
+  } else {
+    out+='<section class="card todo"><div class="section-title"><h3>À faire</h3><span class="pill pending">'+items.length+'</span></div>';
     out+='<ul class="list">'+shown.map(function(x){
       return '<li><div class="trow">'+(x.who?avatar(x.who):'')+'<div class="tx">'+esc(x.t)+'<small>'+esc(x.s)+'</small></div>'+(x.pts?'<span class="hpts '+(x.pts>0?'plus':'minus')+'">'+sg(x.pts)+'</span>':'')+x.btn+'</div></li>';
     }).join('')+'</ul>';
     if(items.length>shown.length) out+='<button class="link" data-act="tab" data-tab="approve">Voir les '+(items.length-shown.length)+' autres</button>';
-  }
-  out+='</section>';
-  out+=potsSection(m);
-  function pcBtn(x,extra){
-    var wt=waiting(x.id);
-    return '<button class="pc'+(extra||'')+'" data-act="member" data-id="'+esc(x.id)+'" aria-label="'+esc(x.name)+', '+balance(x.id)+' points">'+avatar(x)+'<span>'+esc(x.name)+'</span><b>'+balance(x.id)+'</b>'+(wt?'<small class="muted">+'+wt+'</small>':'')+'</button>';
+    out+='</section>';
   }
   var kids=ms.filter(function(x){return !isAdult(x);}), grown=ms.filter(isAdult);
-  out+='<section class="card"><div class="section-title"><h3>La famille</h3><span class="muted small">Touche un nom pour le détail</span></div>';
-  if(kids.length) out+='<div class="kids">'+kids.map(function(x){
-    return '<div class="kcard">'+pcBtn(x,' kmain')+'<div class="kbtns"><button class="btn small kgive" data-act="adjust" data-id="'+esc(x.id)+'" data-sign="1">+ Donner</button><button class="btn small ktake" data-act="adjust" data-id="'+esc(x.id)+'" data-sign="-1">− Retirer</button></div></div>';
-  }).join('')+'</div>';
-  if(grown.length) out+='<div class="chips2" style="margin-top:10px">'+grown.map(function(x){return pcBtn(x,'');}).join('')+'</div>';
-  out+='</section>';
+  function pcBtn(x){
+    var wt=waiting(x.id);
+    return '<button class="pc" data-act="member" data-id="'+esc(x.id)+'" aria-label="'+esc(x.name)+', '+balance(x.id)+' points">'+avatar(x)+'<span>'+esc(x.name)+'</span><b>'+balance(x.id)+'</b>'+(wt?'<small class="muted">+'+wt+'</small>':'')+'</button>';
+  }
+  if(kids.length){
+    out+='<p class="grp">Mes enfants</p><div class="kids">'+kids.map(function(x){
+      var g=goalOf(x), wt=waiting(x.id);
+      var sub=(g?'Encore '+g.left+' pt'+(g.left>1?'s':'')+' pour « '+esc(g.label)+' »':'Touche pour le détail')+(wt?' · +'+wt+' en attente':'');
+      return '<div class="kcard"><button class="pc kmain" data-act="member" data-id="'+esc(x.id)+'" aria-label="'+esc(x.name)+', '+balance(x.id)+' points">'+avatar(x)+'<span>'+esc(x.name)+'</span><b>'+balance(x.id)+'</b><small>'+sub+'</small></button>'+
+        (g?'<div class="kbar"><i style="width:'+g.pct+'%"></i></div>':'')+
+        '<div class="kbtns"><button class="btn small kgive" data-act="adjust" data-id="'+esc(x.id)+'" data-sign="1">+ Donner</button><button class="btn small ktake" data-act="adjust" data-id="'+esc(x.id)+'" data-sign="-1">− Retirer</button></div></div>';
+    }).join('')+'</div>';
+  }
+  if(grown.length) out+='<p class="grp">Les adultes</p><div class="chips2">'+grown.map(pcBtn).join('')+'</div>';
+  out+='<p class="grp">Raccourcis</p><div class="tiles">'+
+    '<button class="tl tl-blue" data-act="tab" data-tab="cal">'+ibub('cal','white')+'<span>Planning</span></button>'+
+    '<button class="tl tl-lav" data-act="potNew">'+ibub('pig','white')+'<span>Cagnottes</span></button>'+
+    '<button class="tl tl-peach" data-act="goPage" data-p="set-rewards">'+ibub('gift','white')+'<span>Récompenses</span></button>'+
+    '<button class="tl tl-yel" data-act="tab" data-tab="rank">'+ibub('trophy','white')+'<span>Classement</span></button></div>';
+  out+=potsSection(m);
   return out;
 }
 function approveView(){
@@ -739,11 +748,11 @@ function familyView(){
   var ts=S.tasks.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');});
   var out='';
   var f=fam();
-  if(f&&f.code) out+='<section class="card code"><div class="eyebrow">Code de la famille</div><div class="codebig">'+esc(fmtCode(f.code))+'</div><p class="muted small">Sur un autre appareil, ouvre le lien de l’application, puis entre ton prénom avec ce code. Le profil (adulte ou enfant) est celui que tu as créé ci-dessous.</p><div class="mactions"><button class="btn small" data-act="copyCode">Copier le code</button></div></section>';
+  out+=codeCard(true);
   if(ms.length<2) out+='<p class="note">Ajoute maintenant les enfants avec leur prénom. Ils rejoindront ensuite avec ce même prénom et le code.</p>';
   out+='<section class="card"><div class="section-title"><h3>Membres</h3></div><ul class="list">'+ms.map(function(x){
     return '<li><div class="mrow">'+avatar(x)+'<div class="mmain"><div class="hlabel">'+esc(x.name)+'</div><div class="muted small">'+(isAdult(x)?'Adulte':'Enfant')+'</div></div><button class="link" data-act="editMember" data-id="'+esc(x.id)+'">Modifier</button></div></li>';
-  }).join('')+'</ul><button class="btn block" style="margin-top:8px" data-act="addMember">Ajouter un membre</button></section>';
+  }).join('')+'</ul><button class="btn primary block" style="margin-top:8px" data-act="addMember">Ajouter un membre</button></section>';
   var me0=mById(sess); if(me0) out+=meAdult(me0);
   out+=settingsRow();
   return out;
@@ -753,8 +762,35 @@ function familyView(){
 function settingsRow(){
   return '<button class="card setbtn" data-act="page" data-p="settings"><span class="seticon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37 1 .608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="settx"><b>Réglages</b><small class="muted">Notifications, apparence, application…</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
 }
-function navRow(p,title,sub){
-  return '<button class="card setbtn" data-act="page" data-p="'+p+'"><span class="settx"><b>'+title+'</b><small class="muted">'+sub+'</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
+var IP={
+  tasks:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  gift:'<rect x="3" y="8" width="18" height="4"/><path d="M5 12v8h14v-8M12 8v12"/><path d="M12 8c-2 0-4-1-4-3s3-2 4 1c1-3 4-3 4-1s-2 3-4 3z"/>',
+  warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+  bell:'<path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16z"/><path d="M10 21h4"/>',
+  palette:'<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.4-1.3.4-2.3 1.7-2.3H17a4 4 0 0 0 4-4c0-5-4-9.5-9-9.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="8" r="1"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4"/><path d="M12 13v4M8 20h8M10 17h4"/>',
+  pig:'<path d="M5 11a7 6 0 0 1 14 0v3a3 3 0 0 1-3 3h-1v2h-3v-2h-3v2H6v-3.5A5 5 0 0 1 5 11z"/><path d="M19 9l2-1M9 9h.01"/>'
+};
+function ibub(k,tone){ return '<span class="ibub '+tone+'" aria-hidden="true">'+svg(IP[k])+'</span>'; }
+function codeCard(adult){
+  var f=fam(); if(!(f&&f.code)) return '';
+  return '<section class="card code codebox">'+ibub('key','blue')+'<div class="codemain"><div class="eyebrow">Code de la famille</div><div class="codebig">'+esc(fmtCode(f.code))+'</div></div><button class="btn small" data-act="copyCode">Copier</button>'+
+    '<p class="muted small codetxt">'+(adult?'Sur un autre appareil, ouvre le lien de l’application, puis entre ton prénom avec ce code. Le profil (adulte ou enfant) est celui que tu as créé ci-dessous.':'Pour te connecter sur un autre appareil : ouvre le lien de l’application, puis entre ton prénom et ce code.')+'</p></section>';
+}
+function goalOf(x){
+  var bal=balance(x.id), rs=S.rewards.slice().sort(function(a,b){return a.cost-b.cost;});
+  var next=rs.find(function(r){return r.cost>bal;});
+  var chosen=x.goalId&&rs.find(function(r){return r.id===x.goalId;});
+  if(chosen&&chosen.cost>bal) next=chosen;
+  if(!next) return null;
+  return {label:next.label,left:next.cost-bal,pct:Math.max(0,Math.min(100,bal/next.cost*100))};
+}
+function navRow(p,title,sub,ico,tone){
+  return '<button class="card setbtn" data-act="page" data-p="'+p+'">'+(ico?ibub(ico,tone||'blue'):'')+'<span class="settx"><b>'+title+'</b><small class="muted">'+sub+'</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
 }
 function pageHead(title,back){
   return '<div class="pagehead"><button class="backbtn" data-act="page" data-p="'+(back||'')+'" aria-label="Retour"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><h2>'+title+'</h2></div>';
@@ -777,8 +813,8 @@ function settingsPage(m){
   var ad=isAdult(m);
   if(page==='settings'){
     var h=pageHead('Réglages','');
-    if(ad) h+=navRow('set-tasks','Tâches types','Ce que les enfants peuvent faire, et les points')+navRow('set-rewards','Récompenses','Ce que les points permettent d’obtenir')+navRow('set-penalties','Pénalités','Pourquoi on peut retirer des points');
-    h+=navRow('set-notifs','Notifications','Ce pour quoi tu es prévenu(e)')+navRow('set-theme','Apparence','Clair, sombre ou automatique')+navRow('set-app','Application','Confidentialité'+(ad?' et suppression':''));
+    if(ad) h+='<p class="grp">Points et récompenses</p>'+navRow('set-tasks','Tâches types','Ce que les enfants peuvent faire, et les points','tasks','blue')+navRow('set-rewards','Récompenses','Ce que les points permettent d’obtenir','gift','peach')+navRow('set-penalties','Pénalités','Pourquoi on peut retirer des points','warn','pink');
+    h+='<p class="grp">Mon application</p>'+navRow('set-notifs','Notifications','Ce pour quoi tu es prévenu(e)','bell','lav')+navRow('set-theme','Apparence','Clair, sombre ou automatique','palette','yel')+navRow('set-app','Application','Confidentialité'+(ad?' et suppression':''),'lock','gray');
     return h;
   }
   if(page==='set-notifs') return notifPage(m);
@@ -1010,6 +1046,7 @@ async function act(name,ds){
   var m=mById(sess);
   switch(name){
     case 'tab': tab=ds.tab; page=null; render(); window.scrollTo(0,0); break;
+    case 'goPage': tab='family'; page=ds.p||null; render(); window.scrollTo(0,0); break;
     case 'page': page=ds.p||null; if(page==='set-notifs'){ loadNotifPrefs(); pushRefreshState(); } render(); window.scrollTo(0,0); break;
     case 'notifPref': {
       var k=ds.k, on=(notifPrefs&&notifPrefs[k]===false);

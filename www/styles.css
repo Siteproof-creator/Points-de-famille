@@ -609,3 +609,57 @@ html,body{overflow-x:hidden;max-width:100%}
 .setbtn{gap:14px}
 .seticon{flex:none;width:48px;height:48px;border-radius:50%;background:var(--pastel-soft);color:var(--pastel-text);display:grid;place-items:center}
 .setbtn .settx{flex:1}
+
+/* ===== 1.1 (suite) : côté parent, bulles d'icônes, boutons pastel ===== */
+.btn.primary{background:var(--pastel);color:var(--pastel-ink);box-shadow:none}
+.ibub{flex:none;width:44px;height:44px;border-radius:15px;display:grid;place-items:center;background:#DCE8FB;color:#3D6FD0}
+.ibub svg{width:23px;height:23px}
+.ibub.blue{background:#DCE8FB;color:#3D6FD0}.ibub.peach{background:#FFE3D1;color:#B05A1F}.ibub.pink{background:#F9DDE3;color:#B3294A}
+.ibub.lav{background:#E6E0FA;color:#5B45B0}.ibub.yel{background:#FBEBCB;color:#B07A00}.ibub.gray{background:#E9EDF2;color:#566764}
+.ibub.white{background:#fff;color:inherit}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ibub.blue{background:#22304F;color:#8FB4FF}:root:not([data-theme="light"]) .ibub.peach{background:#3A2A20;color:#FFB98A}:root:not([data-theme="light"]) .ibub.pink{background:#3A2128;color:#FF9DB5}:root:not([data-theme="light"]) .ibub.lav{background:#2D2748;color:#B9A8FF}:root:not([data-theme="light"]) .ibub.yel{background:#3A2F14;color:#FFC24D}:root:not([data-theme="light"]) .ibub.gray{background:#232A33;color:#9AA7B5}:root:not([data-theme="light"]) .ibub.white{background:#1D1D2A}}
+:root[data-theme="dark"] .ibub.blue{background:#22304F;color:#8FB4FF}:root[data-theme="dark"] .ibub.peach{background:#3A2A20;color:#FFB98A}:root[data-theme="dark"] .ibub.pink{background:#3A2128;color:#FF9DB5}:root[data-theme="dark"] .ibub.lav{background:#2D2748;color:#B9A8FF}:root[data-theme="dark"] .ibub.yel{background:#3A2F14;color:#FFC24D}:root[data-theme="dark"] .ibub.gray{background:#232A33;color:#9AA7B5}:root[data-theme="dark"] .ibub.white{background:#1D1D2A}
+.grp{margin:14px 4px 8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.setbtn .ibub{width:46px;height:46px}
+.calm{display:flex;align-items:center;gap:12px}.calm h3{font-size:18px}
+.card.todo{background:var(--warn-soft)!important}
+.codebox{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+.codebox .codebig{font-size:26px;letter-spacing:.06em}
+.codebox .codetxt{grid-column:1/-1}
+.kbar{height:10px;border-radius:999px;background:var(--surface);overflow:hidden}
+.kbar>i{display:block;height:100%;background:var(--pastel-bar);border-radius:999px}
+.kcard .pc.kmain small{white-space:normal;line-height:1.25}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.tl{border:0;border-radius:24px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;font:inherit;font-weight:800;font-size:16px;cursor:pointer}
+.tl-blue{background:#DCE8FB;color:#1B3A7A}.tl-lav{background:#E6E0FA;color:#3C2E80}.tl-peach{background:#FFE3D1;color:#7A3E10}.tl-yel{background:#FBEBCB;color:#7A5200}
+.tl .ibub.white{background:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tl-blue{background:#22304F;color:#CFE0FF}:root:not([data-theme="light"]) .tl-lav{background:#2D2748;color:#DDD3FF}:root:not([data-theme="light"]) .tl-peach{background:#3A2A20;color:#FFD9BF}:root:not([data-theme="light"]) .tl-yel{background:#3A2F14;color:#FFE2A0}}
+:root[data-theme="dark"] .tl-blue{background:#22304F;color:#CFE0FF}:root[data-theme="dark"] .tl-lav{background:#2D2748;color:#DDD3FF}:root[data-theme="dark"] .tl-peach{background:#3A2A20;color:#FFD9BF}:root[data-theme="dark"] .tl-yel{background:#3A2F14;color:#FFE2A0}
+
+/* À valider : deux gros boutons */
+.arow .mactions .btn.small{flex:1;min-height:46px;font-size:15px}
+.arow .mactions .btn.small:not(.primary){background:var(--bad-soft);color:var(--bad);border:0}
+
+/* Planning */
+.calhead .btn.small{width:40px;min-height:40px;padding:0;border-radius:50%;background:var(--pastel-soft);color:var(--pastel-text);border:0;font-size:20px}
+.calgrid .day.sel{background:var(--pastel)!important;color:var(--pastel-ink)!important;box-shadow:none!important}
+.calgrid .day.sel .dots b{background:var(--pastel-ink)}
+.calfoot .btn.small{min-height:38px}
+
+/* 1.1c : carte « prochaine récompense » séparée + barre en verre liquide */
+.goalcard{padding:14px 16px}
+.goalhead{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.goalhead .ibub{width:44px;height:44px;flex:none}
+.goalhead div{min-width:0}
+.goalhead strong{display:block;font-size:17px}
+.goalhead small{display:block;color:var(--muted);font-size:13px}
+.goalcard .bar{background:var(--surface-2);height:12px}
+.goalcard .bar>i{background:var(--pastel-bar)!important}
+
+.tabbar{background:rgba(255,255,255,.32)!important;-webkit-backdrop-filter:blur(18px) saturate(190%)!important;backdrop-filter:blur(18px) saturate(190%)!important;border:1px solid rgba(255,255,255,.7)!important;box-shadow:inset 0 1px 1px rgba(255,255,255,.95),inset 0 -1px 2px rgba(255,255,255,.4),0 10px 30px rgba(30,50,110,.22)!important}
+.tab[aria-current="page"]{background:rgba(255,255,255,.58)!important;color:var(--pastel-text)!important;box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 2px 8px rgba(30,50,110,.14)!important}
+.tab.cal[aria-current="page"]{background:none!important;box-shadow:none!important}
+.tab.cal .calbtn,.tab.cal[aria-current="page"] .calbtn{border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 6px 16px rgba(61,111,208,.3)!important;background:rgba(169,196,247,.85)!important}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tabbar{background:rgba(30,32,46,.38)!important;border-color:rgba(255,255,255,.18)!important;box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 10px 30px rgba(0,0,0,.5)!important}:root:not([data-theme="light"]) .tab[aria-current="page"]{background:rgba(255,255,255,.16)!important;color:#CFE0FF!important}}
+:root[data-theme="dark"] .tabbar{background:rgba(30,32,46,.38)!important;border-color:rgba(255,255,255,.18)!important;box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 10px 30px rgba(0,0,0,.5)!important}
+:root[data-theme="dark"] .tab[aria-current="page"]{background:rgba(255,255,255,.16)!important;color:#CFE0FF!important}
