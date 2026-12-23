@@ -452,11 +452,15 @@ function homeSelf(m){
   if(!rs.length) goal='<p class="muted small">Les adultes n’ont pas encore ajouté de récompenses.</p>';
   else if(next) goal='<div class="goal"><div class="goal-top"><span>'+(chosen&&next===chosen?'Mon objectif':'Prochaine récompense')+' : <strong>'+esc(next.label)+'</strong></span><strong class="tnum">encore '+(next.cost-bal)+'</strong></div><div class="bar"><i style="width:'+Math.max(0,Math.min(100,bal/next.cost*100))+'%"></i></div></div>';
   else goal='<div class="goal"><p>Tu as assez de points pour toutes les récompenses.</p></div>';
-  return '<section class="card hero"><div class="eyebrow">Tes points</div><div class="big">'+bal+'</div>'+
-    (wait>0?'<p class="muted small">+'+wait+' '+ptsWord(wait)+' en attente de validation</p>':'')+goal+
-    '<button class="btn primary block" data-act="openEarn">Gagner des points</button>'+
+  var star='<span class="starbadge" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.75l-6.172 3.245 1.179-6.873-4.993-4.867 6.9-1.002L12 2l3.086 6.253 6.9 1.002-4.993 4.867 1.179 6.873z"/></svg></span>';
+  var spark='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6"/></svg>';
+  var quick='<div class="quick"><button class="qt" data-act="tab" data-tab="rank"><span class="qi gold">'+ICON.trophy+'</span><span class="qx"><b>Classement</b><small>Qui est en tête ?</small></span></button>'+
+    '<button class="qt" data-act="tab" data-tab="me"><span class="qi">'+ICON.user+'</span><span class="qx"><b>Mon profil</b><small>Historique</small></span></button></div>';
+  return '<section class="card hero">'+star+'<div class="eyebrow">Tes points</div><div class="big">'+bal+'</div>'+
+    (wait>0?'<p class="muted small">+'+wait+' '+ptsWord(wait)+' en attente de validation</p>':'')+
+    '<button class="btn primary block bigbtn" data-act="openEarn">'+spark+'<span>Gagner des points</span></button>'+goal+
     '<button class="btn block" data-act="potNew">Regrouper nos points</button></section>'+
-    prizeCards(m)+potsSection(m);
+    quick+prizeCards(m)+potsSection(m);
 }
 
 /* ---------- onglet « Moi » (enfants) ---------- */
@@ -611,11 +615,17 @@ function homeAdult(m){
   }
   out+='</section>';
   out+=potsSection(m);
-  out+='<section class="card"><div class="section-title"><h3>La famille</h3><span class="muted small">Touche un nom pour le détail</span></div><div class="chips2">'+
-    ms.map(function(x){
-      var wt=waiting(x.id);
-      return '<button class="pc" data-act="member" data-id="'+esc(x.id)+'" aria-label="'+esc(x.name)+', '+balance(x.id)+' points">'+avatar(x)+'<span>'+esc(x.name)+'</span><b>'+balance(x.id)+'</b>'+(wt?'<small class="muted">+'+wt+'</small>':'')+'</button>';
-    }).join('')+'</div></section>';
+  function pcBtn(x,extra){
+    var wt=waiting(x.id);
+    return '<button class="pc'+(extra||'')+'" data-act="member" data-id="'+esc(x.id)+'" aria-label="'+esc(x.name)+', '+balance(x.id)+' points">'+avatar(x)+'<span>'+esc(x.name)+'</span><b>'+balance(x.id)+'</b>'+(wt?'<small class="muted">+'+wt+'</small>':'')+'</button>';
+  }
+  var kids=ms.filter(function(x){return !isAdult(x);}), grown=ms.filter(isAdult);
+  out+='<section class="card"><div class="section-title"><h3>La famille</h3><span class="muted small">Touche un nom pour le détail</span></div>';
+  if(kids.length) out+='<div class="kids">'+kids.map(function(x){
+    return '<div class="kcard">'+pcBtn(x,' kmain')+'<div class="kbtns"><button class="btn small kgive" data-act="adjust" data-id="'+esc(x.id)+'" data-sign="1">+ Donner</button><button class="btn small ktake" data-act="adjust" data-id="'+esc(x.id)+'" data-sign="-1">− Retirer</button></div></div>';
+  }).join('')+'</div>';
+  if(grown.length) out+='<div class="chips2" style="margin-top:10px">'+grown.map(function(x){return pcBtn(x,'');}).join('')+'</div>';
+  out+='</section>';
   return out;
 }
 function approveView(){
@@ -741,7 +751,7 @@ function familyView(){
 
 /* ---------- Réglages : pages séparées ---------- */
 function settingsRow(){
-  return '<button class="card setbtn" data-act="page" data-p="settings"><span class="settx"><b>Réglages</b><small class="muted">Notifications, apparence, application…</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
+  return '<button class="card setbtn" data-act="page" data-p="settings"><span class="seticon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37 1 .608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="settx"><b>Réglages</b><small class="muted">Notifications, apparence, application…</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
 }
 function navRow(p,title,sub){
   return '<button class="card setbtn" data-act="page" data-p="'+p+'"><span class="settx"><b>'+title+'</b><small class="muted">'+sub+'</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
