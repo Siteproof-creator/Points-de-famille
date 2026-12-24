@@ -7,7 +7,7 @@ const uuid = () => crypto.randomUUID();
 class FakeServer {
   constructor() {
     this.users = new Set(); this.links = {}; this.failures = {};
-    this.t = { families: [], members: [], tasks: [], penalties: [], rewards: [], entries: [], redemptions: [] };
+    this.t = { families: [], members: [], tasks: [], penalties: [], rewards: [], entries: [], redemptions: [], events: [] };
     this.objects = {};
   }
   me(uid) { return this.links[uid] || null; }
@@ -126,6 +126,13 @@ class FakeServer {
       const m = this.t.members.find((x) => x.family_id === f.id && x.name_key === norm(a.p_name));
       if (!m) return this.ok({ ok: false, error: 'no_profile' });
       this.links[uid] = { member_id: m.id, family_id: f.id }; return this.ok({ ok: true, member_id: m.id });
+    }
+    if (name === 'event_save') {
+      if (!this.isAdult(uid)) return this.raise('Réservé aux adultes.');
+      const l = this.me(uid); const task = this.t.tasks.find((x) => x.id === a.p_task);
+      const ev = { id: a.p_id || uuid(), family_id: l.family_id, task_id: a.p_task || null, title: task ? task.label : String(a.p_title || ''), day: a.p_day, start_time: a.p_time ? a.p_time + ':00' : null, member_ids: a.p_members || [], note: a.p_note || null, repeat: a.p_repeat || null, created_by: l.member_id, created_at: new Date().toISOString() };
+      const i = this.t.events.findIndex((x) => x.id === ev.id); if (i >= 0) this.t.events[i] = ev; else this.t.events.push(ev);
+      return this.ok(ev.id);
     }
     if (name === 'leave_family') { delete this.links[uid]; return this.ok(); }
     if (name === 'delete_family') {

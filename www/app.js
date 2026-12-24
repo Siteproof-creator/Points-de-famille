@@ -363,18 +363,30 @@ function loadingHtml(){
 function errorHtml(){
   return '<div class="center"><h2>Connexion impossible</h2><p class="muted">'+esc(bootError)+'</p><button class="btn primary" data-act="retry">Réessayer</button></div>';
 }
+var wz={step:1,name:'',people:[],role:'child',err:''};
+function wzHtml(){
+  var dots='<div class="wdots"><i class="on"></i><i'+(wz.step>=2?' class="on"':'')+'></i></div>';
+  if(wz.step===1)
+    return dots+'<form data-form="wz1" class="card"><p class="wtitle">1. Toi</p><div class="field"><label for="f-name">Ton prénom</label><input id="f-name" name="name" type="text" maxlength="30" autocomplete="off" required value="'+esc(wz.name)+'"></div>'+
+      '<p class="muted small">Tu seras le premier adulte de la famille.</p><p class="err" id="err" role="alert">'+esc(wz.err)+'</p><button class="btn primary block" type="submit">Suivant</button></form>';
+  var rows='<div class="row wzrow"><span class="evp">'+esc(wz.name)+'</span><span class="pill approved">Adulte (toi)</span></div>'+wz.people.map(function(x,i){return '<div class="row wzrow"><span class="evp">'+esc(x.name)+'</span><span class="pill pending">'+(x.role==='adult'?'Adulte':'Enfant')+'</span><button type="button" class="link bad" data-act="wzDel" data-i="'+i+'">Retirer</button></div>';}).join('');
+  return dots+'<form data-form="wz2" class="card"><p class="wtitle">2. Qui est dans ta famille ?</p><div class="wzlist">'+rows+'</div>'+
+    '<div class="field"><label for="f-pn">Ajouter quelqu’un</label><input id="f-pn" name="pname" type="text" maxlength="30" autocomplete="off" placeholder="Prénom"></div>'+
+    '<div class="field"><div class="seg"><label><input type="radio" name="prole" value="child"'+(wz.role==='child'?' checked':'')+'><span>Enfant</span></label><label><input type="radio" name="prole" value="adult"'+(wz.role==='adult'?' checked':'')+'><span>Adulte</span></label></div></div>'+
+    '<button type="button" class="btn block" data-act="wzAdd">+ Ajouter</button><p class="muted small">Tu pourras en ajouter d’autres plus tard, dans l’onglet Famille.</p>'+
+    '<p class="err" id="err" role="alert">'+esc(wz.err)+'</p><div class="wnav"><button type="button" class="btn" data-act="wzBack">‹ Retour</button><button class="btn primary" type="submit">Créer la famille</button></div></form>';
+}
 function welcomeHtml(){
   var join=welcomeMode==='join';
   var form=join
    ? '<form data-form="join" class="card"><div class="field"><label for="f-name">Ton prénom</label><input id="f-name" name="name" type="text" maxlength="30" autocomplete="off" required></div>'+
      '<div class="field"><label for="f-code">Code de la famille</label><input id="f-code" name="code" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" required placeholder="ABC-123"></div>'+
      '<p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Rejoindre</button></form>'
-   : '<form data-form="setup" class="card"><div class="field"><label for="f-name">Ton prénom</label><input id="f-name" name="name" type="text" maxlength="30" autocomplete="off" required></div>'+
-     '<p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Créer la famille</button></form>';
+   : wzHtml();
   var seg='<div class="seg" role="group" aria-label="Choix"><button class="o" data-act="welcome" data-m="join" aria-pressed="'+join+'">Rejoindre</button><button class="o" data-act="welcome" data-m="create" aria-pressed="'+(!join)+'">Créer une famille</button></div>';
   var intro=join
    ? 'Entre ton prénom et le code de la famille. Tu retrouves ton profil tel qu’un adulte l’a créé, enfant ou adulte.'
-   : 'Crée la famille avec ton prénom. Un code de famille est généré pour que les autres rejoignent depuis leur téléphone.';
+   : 'Crée la famille en deux petites étapes. Un code de famille est généré pour que les autres rejoignent depuis leur téléphone.';
   var priv=CFG.privacyUrl?'<p class="small muted"><a class="link" href="'+esc(CFG.privacyUrl)+'" target="_blank" rel="noopener">Politique de confidentialité</a></p>':'';
   return '<div class="intro"><h1 style="font-size:34px;font-weight:800">Points de famille</h1><p class="muted">'+intro+'</p>'+banners()+seg+form+priv+'</div>';
 }
@@ -901,13 +913,21 @@ function sheetBody(){
     return pd?'<h2>Photo</h2><img class="bigphoto" alt="Photo envoyée" src="'+pd+'">':'';
   }
   if(s.type==='adjust'){
+    var neg=s.sign==='-1', who=mById(s.id);
     var opts=S.members.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);}).map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===s.id?' selected':'')+'>'+esc(x.name)+'</option>';}).join('');
-    return '<h2>Modifier les points</h2>'+chips(sortedTasks(),'points')+penChips()+
+    if(!s.step||s.step===1){
+      var src=neg?S.penalties.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');}):sortedTasks();
+      var rows=src.map(function(t){return '<button type="button" class="pickrow '+(neg?'bad':'good')+'" data-act="adjPick" data-label="'+esc(t.label)+'" data-pts="'+t.points+'"><span>'+esc(t.label)+'</span><strong>'+(neg?'−':'+')+t.points+'</strong></button>';}).join('');
+      return '<div class="wdots"><i class="on"></i><i></i></div><h2>'+(neg?'Retirer des points':'Donner des points')+(who?' à '+esc(who.name):'')+'</h2>'+
+        (src.length?'':'<p class="muted">'+(neg?'Aucune pénalité n’a encore été ajoutée (Famille › Réglages › Pénalités).':'Aucune tâche n’a encore été ajoutée (Famille › Réglages › Tâches types).')+'</p>')+
+        '<div class="picklist">'+rows+'<button type="button" class="pickrow other" data-act="adjPick" data-label="" data-pts=""><span>Autre (je choisis moi-même)</span><strong>'+(neg?'−':'＋')+'</strong></button></div>';
+    }
+    return '<div class="wdots"><i class="on"></i><i class="on"></i></div><h2>C’est bon ?</h2>'+
     '<form data-form="adjust"><div class="field"><label for="f-member">Pour</label><select id="f-member" name="member">'+opts+'</select></div>'+
-    '<div class="field"><span class="lbl">Action</span><div class="seg"><label><input type="radio" name="sign" value="1"'+(s.sign!=='-1'?' checked':'')+'><span>Ajouter</span></label><label><input type="radio" name="sign" value="-1"'+(s.sign==='-1'?' checked':'')+'><span>Retirer</span></label></div></div>'+
-    '<div class="field"><label for="f-pts">Points</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required></div>'+
-    '<div class="field"><label for="f-label">Motif</label><input id="f-label" name="label" type="text" maxlength="80" autocomplete="off" required placeholder="Ex. : Vaisselle faite"></div>'+
-    '<p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button></form>';
+    '<input type="hidden" name="sign" value="'+(neg?'-1':'1')+'">'+
+    '<div class="field"><label for="f-pts">Points '+(neg?'à retirer':'à donner')+'</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required value="'+esc(s.pts||'')+'"></div>'+
+    '<div class="field"><label for="f-label">Motif</label><input id="f-label" name="label" type="text" maxlength="80" autocomplete="off" required placeholder="Ex. : Vaisselle faite" value="'+esc(s.label||'')+'"></div>'+
+    '<p class="err" id="err" role="alert"></p><div class="wnav"><button type="button" class="btn" data-act="adjBack">‹ Retour</button><button class="btn primary" type="submit">Enregistrer</button></div></form>';
   }
   if(s.type==='member'){
     var m=mById(s.id); if(!m) return '';
@@ -915,7 +935,7 @@ function sheetBody(){
     if(!viewer||!isAdult(viewer)) return memberReadOnly(m);
     return '<div style="display:flex;gap:12px;align-items:center">'+avatar(m,'lg')+'<div><h2 style="padding:0">'+esc(m.name)+'</h2><span class="muted small">'+(isAdult(m)?'Adulte':'Enfant')+'</span></div></div>'+
     '<div class="hero"><div class="eyebrow">Points disponibles</div><div class="big" style="font-size:64px">'+balance(m.id)+'</div><p class="muted small">Total gagné : '+total(m.id)+' · dépensé : '+spent(m.id)+(locked(m.id)?' · en cagnotte : '+locked(m.id):'')+'</p></div>'+
-    '<div class="mactions"><button class="btn primary" style="flex:1" data-act="adjust" data-id="'+esc(m.id)+'" data-sign="1">Ajouter</button><button class="btn" style="flex:1" data-act="adjust" data-id="'+esc(m.id)+'" data-sign="-1">Retirer</button></div>'+
+    '<div class="mactions"><button class="btn primary" style="flex:1" data-act="adjust" data-id="'+esc(m.id)+'" data-sign="1">+ Donner</button><button class="btn" style="flex:1" data-act="adjust" data-id="'+esc(m.id)+'" data-sign="-1">− Retirer</button></div>'+
     '<h3>Historique</h3>'+historyHtml(m.id,{del:true});
   }
   if(s.type==='redeem'){
@@ -950,17 +970,30 @@ function sheetBody(){
     var ev=s.id?S.events.find(function(x){return x.id===s.id;}):null; if(s.id&&!ev) return '';
     var tl2=S.tasks.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');}), sel=ev?ev.memberIds:[], isTask=ev&&ev.taskId&&tl2.some(function(t){return t.id===ev.taskId;});
     var allday=!ev||!ev.time, ppl=S.members.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
-    return '<h2>'+(ev?'Modifier au planning':'Planifier une tâche')+'</h2><form data-form="ev" data-id="'+(ev?esc(ev.id):'')+'">'+
-      '<div class="field"><label for="f-task">Tâche</label><select id="f-task" name="task"><option value="">Autre tâche (à écrire)</option>'+tl2.map(function(t){return '<option value="'+esc(t.id)+'"'+(isTask&&ev.taskId===t.id?' selected':'')+'>'+esc(t.label)+'</option>';}).join('')+'</select></div>'+
-      '<div class="field"><label for="f-title">Nom de la tâche (si « Autre »)</label><input id="f-title" name="title" type="text" maxlength="60" autocomplete="off" value="'+esc(ev&&!isTask?ev.title:'')+'" placeholder="Ex. : Sortir le chien"></div>'+
+    var tchk=function(id){return isTask&&ev.taskId===id;};
+    return '<div class="wdots"><i class="on"></i><i></i><i></i></div><h2>'+(ev?'Modifier au planning':'Planifier une tâche')+'</h2><form data-form="ev" data-id="'+(ev?esc(ev.id):'')+'">'+
+      '<div class="wpage" data-p="1"><p class="wtitle">1. Pour qui ?</p>'+
       '<div class="field"><span class="lbl">Qui ?</span><div class="tasklist">'+ppl.map(function(x){return '<label class="taskopt"><input type="checkbox" name="who" value="'+esc(x.id)+'"'+(sel.indexOf(x.id)>=0?' checked':'')+'><span class="tbody"><span class="evp">'+avatar(x,'sm')+esc(x.name)+'</span></span></label>';}).join('')+'</div></div>'+
+      '<div class="field"><span class="lbl">Ça se répète ?</span><div class="seg seg4">'+[['','Jamais'],['day','Chaque jour'],['week','Chaque semaine'],['month','Chaque mois']].map(function(o){return '<label><input type="radio" name="repeat" value="'+o[0]+'"'+(((ev&&ev.repeat)||'')===o[0]?' checked':'')+'><span>'+o[1]+'</span></label>';}).join('')+'</div>'+(ev&&ev.repeat?'<span class="muted small">Modifier ou supprimer change toute la série.</span>':'')+'</div>'+
+      '<p class="err" id="err" role="alert"></p><div class="wnav"><button type="button" class="btn primary" data-act="wnext">Suivant</button></div></div>'+
+      '<div class="wpage" data-p="2" hidden><p class="wtitle">2. Quelle tâche ?</p>'+
+      '<div class="field"><div class="tasklist">'+tl2.map(function(t){return '<label class="taskopt"><input type="radio" name="task" value="'+esc(t.id)+'"'+(tchk(t.id)?' checked':'')+'><span class="tbody"><span>'+esc(t.label)+'</span></span></label>';}).join('')+
+      '<label class="taskopt"><input type="radio" name="task" value=""'+(ev&&!isTask?' checked':'')+'><span class="tbody"><span>Autre (je l’écris)</span></span></label></div></div>'+
+      '<div class="field"><label for="f-title">Nom de la tâche (si « Autre »)</label><input id="f-title" name="title" type="text" maxlength="60" autocomplete="off" value="'+esc(ev&&!isTask?ev.title:'')+'" placeholder="Ex. : Sortir le chien"></div>'+
+      '<p class="err" id="err2" role="alert"></p><div class="wnav"><button type="button" class="btn" data-act="wback">‹ Retour</button><button type="button" class="btn primary" data-act="wnext">Suivant</button></div></div>'+
+      '<div class="wpage" data-p="3" hidden><p class="wtitle">3. Quand ?</p>'+
       '<div class="field"><label for="f-day">Jour</label><input id="f-day" name="day" type="date" required value="'+esc(ev?ev.day:s.day)+'"></div>'+
       '<div class="field"><label class="taskopt"><input type="checkbox" id="f-allday" name="allday"'+(allday?' checked':'')+'><span class="tbody"><span>Toute la journée</span></span></label></div>'+
       '<div class="field"><label for="f-time">Heure</label><input id="f-time" name="time" type="time" value="'+esc(ev&&ev.time?ev.time:'')+'"></div>'+
-      '<div class="field"><span class="lbl">Répéter</span><div class="seg seg4">'+[['','Jamais'],['day','Jour'],['week','Semaine'],['month','Mois']].map(function(o){return '<label><input type="radio" name="repeat" value="'+o[0]+'"'+(((ev&&ev.repeat)||'')===o[0]?' checked':'')+'><span>'+o[1]+'</span></label>';}).join('')+'</div><span class="muted small">Tous les jours, toutes les semaines ou tous les mois, à partir du jour choisi.'+(ev&&ev.repeat?' Modifier ou supprimer change toute la série.':'')+'</span></div>'+
       '<div class="field"><label for="f-note">Note (facultatif)</label><input id="f-note" name="note" type="text" maxlength="200" autocomplete="off" value="'+esc(ev?ev.note:'')+'"></div>'+
-      '<p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button>'+
-      (ev?'<button class="btn danger block" type="button" data-act="evDelete" data-id="'+esc(ev.id)+'" style="margin-top:8px">Supprimer</button>':'')+'</form>';
+      '<p class="err" id="err3" role="alert"></p><div class="wnav"><button type="button" class="btn" data-act="wback">‹ Retour</button><button class="btn primary" type="submit">Enregistrer</button></div>'+
+      (ev?'<button class="btn danger block" type="button" data-act="evDelete" data-id="'+esc(ev.id)+'" style="margin-top:8px">Supprimer</button>':'')+'</div></form>';
+  }
+  if(s.type==='redCal'){
+    var rcm=mById(s.memberId), tmr=new Date(Date.now()+86400000), tds=tmr.getFullYear()+'-'+('0'+(tmr.getMonth()+1)).slice(-2)+'-'+('0'+tmr.getDate()).slice(-2);
+    return '<h2>Ajouter au calendrier ?</h2><p>« '+esc(s.label)+' »'+(rcm?' pour <strong>'+esc(rcm.name)+'</strong>':'')+' est accepté. Tu peux le mettre dans le Planning de la famille.</p>'+
+      '<form data-form="redCal"><div class="field"><label for="f-day">Quel jour ?</label><input id="f-day" name="day" type="date" required value="'+tds+'"></div>'+
+      '<p class="err" id="err" role="alert"></p><div class="wnav"><button type="button" class="btn" data-act="closeSheet">Non merci</button><button class="btn primary" type="submit">Ajouter</button></div></form>';
   }
   if(s.type==='avatar'){
     var am=mById(s.id); if(!am) return '';
@@ -1040,7 +1073,10 @@ function closeSheet(){ sheet=null; renderSheet(); }
 async function decide(kind,id,status){
   var en=kind==='entries'?S.entries.find(function(e){return e.id===id;}):null;
   var ok=await w(function(){return store.collection(kind).doc(id).update({status:status,decidedBy:sess,decidedTs:Date.now()});});
-  if(ok){ toast(status==='approved'?'Validé.':'Refusé.'); if(en&&en.photo) dropPhoto(id); }
+  if(ok){
+    toast(status==='approved'?'Validé.':'Refusé.'); if(en&&en.photo) dropPhoto(id);
+    if(kind==='redemptions'&&status==='approved'){ var rd=S.redemptions.find(function(x){return x.id===id;}); if(rd) openSheet({type:'redCal',id:id,memberId:rd.memberId,label:rd.label}); }
+  }
 }
 async function act(name,ds){
   var m=mById(sess);
@@ -1069,7 +1105,31 @@ async function act(name,ds){
     case 'closeSheet': closeSheet(); break;
     case 'openEarn': earnPhoto=null; openSheet({type:'earn'}); break;
     case 'photo': openSheet({type:'photo',id:ds.id}); break;
-    case 'adjust': openSheet({type:'adjust',id:ds.id,sign:ds.sign}); break;
+    case 'adjust': openSheet({type:'adjust',id:ds.id,sign:ds.sign,step:1}); break;
+    case 'wzAdd':
+      var pn0=document.getElementById('f-pn'), pr0=document.querySelector('input[name=prole]:checked'), nm0=pn0?pn0.value.trim():'';
+      wz.role=pr0?pr0.value:'child'; wz.err='';
+      if(!nm0){ wz.err='Écris un prénom.'; rerender(); break; }
+      if(norm(nm0)===norm(wz.name)||wz.people.some(function(x){return norm(x.name)===norm(nm0);})){ wz.err='Ce prénom est déjà dans la liste.'; rerender(); break; }
+      wz.people.push({name:nm0,role:wz.role}); rerender(); setTimeout(function(){ var i=document.getElementById('f-pn'); if(i) i.focus(); },50);
+      break;
+    case 'wzDel': wz.people.splice(parseInt(ds.i,10),1); rerender(); break;
+    case 'wzBack': wz.step=1; wz.err=''; rerender(); break;
+    case 'wnext': case 'wback':
+      var wf=document.querySelector('.sheet form[data-form=ev]'); if(!wf) break;
+      var cur=wf.querySelector('.wpage:not([hidden])'), cp=parseInt(cur.dataset.p,10), np=ds.act==='wnext'?cp+1:cp-1;
+      if(ds.act==='wnext'){
+        var ee=cur.querySelector('.err');
+        if(cp===1&&!wf.querySelector('input[name=who]:checked')){ ee.textContent='Choisis au moins une personne.'; break; }
+        if(cp===2){ var tk=wf.querySelector('input[name=task]:checked'); if(!tk){ ee.textContent='Choisis une tâche ou « Autre ».'; break; } if(!tk.value&&!wf.querySelector('#f-title').value.trim()){ ee.textContent='Écris le nom de la tâche.'; break; } }
+        if(ee) ee.textContent='';
+      }
+      cur.hidden=true; wf.querySelector('.wpage[data-p="'+np+'"]').hidden=false;
+      var dots=document.querySelectorAll('.sheet .wdots i'); for(var di=0;di<dots.length;di++) dots[di].className=di<np?'on':'';
+      var sheetEl=document.querySelector('.sheet'); if(sheetEl) sheetEl.scrollTop=0;
+      break;
+    case 'adjPick': sheet.step=2; sheet.label=ds.label||''; sheet.pts=ds.pts||''; renderSheet(); break;
+    case 'adjBack': sheet.step=1; renderSheet(); break;
     case 'member': openSheet({type:'member',id:ds.id}); break;
     case 'potNew': openSheet({type:'potNew'}); break;
     case 'pot': openSheet({type:'pot',id:ds.id}); break;
@@ -1186,7 +1246,13 @@ document.addEventListener('click',function(e){
   if(el.tagName==='INPUT') return;
   act(el.dataset.act,el.dataset);
 });
-document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&sheet) closeSheet(); });
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&sheet) closeSheet();
+  if(e.key==='Enter'&&e.target&&e.target.tagName==='INPUT'){
+    var pg=e.target.closest&&e.target.closest('.wpage');
+    if(pg&&pg.dataset.p!=='3'){ e.preventDefault(); var nb=pg.querySelector('[data-act=wnext]'); if(nb) nb.click(); }
+  }
+});
 document.addEventListener('change',async function(e){
   var el=e.target; if(el&&el.name==='task'){ var er0=document.getElementById('err'); if(er0) er0.textContent=''; return; }
   if(el&&el.id==='f-avphoto'&&el.files&&el.files[0]&&sheet&&sheet.type==='avatar'){
@@ -1215,11 +1281,26 @@ document.addEventListener('submit',async function(e){
   var form=e.target, kind=form.dataset.form; if(!kind) return;
   var fd=new FormData(form);
   var g=function(k){return String(fd.get(k)||'').trim();};
-  var err=function(msg){ var el=document.getElementById('err'); if(el) el.textContent=msg; };
+  var err=function(msg){ var el=document.getElementById('err'); var pg=form.querySelector('.wpage:not([hidden]) .err'); if(pg) el=pg; if(el) el.textContent=msg; };
   var btn=form.querySelector('button[type=submit]'); if(btn) btn.disabled=true;
   var done=function(){ if(btn) btn.disabled=false; };
   var n=parseInt(g('points')||g('cost'),10), label=g('label'), now=Date.now();
   try{
+    if(kind==='wz1'){
+      var wn=g('name'); if(!wn){ err('Entre ton prénom.'); return; }
+      wz.name=wn; wz.step=2; wz.err=''; rerender(); return;
+    }
+    if(kind==='wz2'){
+      var pnx=g('pname'); if(pnx){ if(norm(pnx)!==norm(wz.name)&&!wz.people.some(function(x){return norm(x.name)===norm(pnx);})) wz.people.push({name:pnx,role:g('prole')==='adult'?'adult':'child'}); }
+      var c2=await sb.rpc('create_family',{p_name:wz.name});
+      if(c2.error){ err(c2.error.code==='P0001'?c2.error.message:'Impossible de créer la famille. Vérifie ta connexion.'); return; }
+      await afterLink('family');
+      var failed=0;
+      for(var pi=0;pi<wz.people.length;pi++){ var okp=await createMember(wz.people[pi].name,wz.people[pi].role); if(!okp) failed++; }
+      wz={step:1,name:'',people:[],role:'child',err:''};
+      toast(failed?'Famille créée. Certains membres sont à ajouter dans l’onglet Famille.':'Famille créée. Voici ton code.');
+      return;
+    }
     if(kind==='setup'){
       var name=g('name');
       if(!name){ err('Entre ton prénom.'); return; }
@@ -1237,6 +1318,12 @@ document.addEventListener('submit',async function(e){
       var er=await sb.rpc('event_save',{p_id:form.dataset.id||null,p_title:evTask?'':evTitle,p_task:evTask||null,p_day:evDay,p_time:evAll?null:evTime,p_members:evWho,p_note:g('note')||null,p_repeat:g('repeat')||null});
       if(er.error){ err(er.error.code==='P0001'?er.error.message:'Impossible pour le moment. Vérifie ta connexion.'); return; }
       calDay=evDay; calMonth=null; scheduleRefresh(); closeSheet(); toast('Ajouté au planning. Les personnes sont prévenues.');
+    }
+    else if(kind==='redCal'){
+      var rcd=g('day'); if(!rcd){ err('Choisis un jour.'); return; }
+      var rcr=await sb.rpc('event_save',{p_id:null,p_title:sheet.label,p_task:null,p_day:rcd,p_time:null,p_members:[sheet.memberId],p_note:'Récompense',p_repeat:null});
+      if(rcr.error){ err(rcr.error.code==='P0001'?rcr.error.message:'Impossible pour le moment. Vérifie ta connexion.'); return; }
+      calDay=rcd; calMonth=null; scheduleRefresh(); closeSheet(); toast('Ajouté au planning.');
     }
     else if(kind==='potNew'){
       var pn=g('name'), pa=parseInt(g('amount'),10), inv=fd.getAll('inv'), dl=g('deadline');

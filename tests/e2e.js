@@ -39,12 +39,18 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   check('écran d’accueil : rejoindre / créer', (await text(mom, '.intro')).includes('Rejoindre'));
   await mom.click('[data-act=welcome][data-m=create]');
   await mom.fill('#f-name', 'Maman'); await mom.click('button[type=submit]');
+  await mom.waitForSelector('[data-form=wz2]');
+  check('créer la famille : page 2 « Qui est dans ta famille ? »', (await text(mom, '.intro')).includes('Qui est dans ta famille') && (await mom.locator('.wdots i.on').count()) === 2);
+  await mom.fill('#f-pn', 'Léo'); await mom.click('[data-act=wzAdd]'); await mom.waitForTimeout(200);
+  await mom.fill('#f-pn', 'Amandine'); await mom.check('input[name=prole][value=adult]', { force: true }); await mom.click('[data-act=wzAdd]'); await mom.waitForTimeout(200);
+  check('créer la famille : 2 personnes ajoutées à la liste', (await mom.locator('.wzrow').count()) === 3);
+  await mom.click('button[type=submit]');
   await mom.waitForSelector('.codebig');
+  await mom.waitForTimeout(800);
+  check('créer la famille : Léo (enfant) et Amandine (adulte) créés', fake.t.members.some((m) => m.name === 'Léo' && m.role === 'child') && fake.t.members.some((m) => m.name === 'Amandine' && m.role === 'adult'));
   const code = (await text(mom, '.codebig')).trim();
   check('le code de famille s’affiche (ABC-123)', /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(code), code);
   // membres
-  await mom.click('[data-act=addMember]'); await mom.fill('#f-name', 'Léo'); await submitSheet(mom);
-  await mom.click('[data-act=addMember]'); await mom.fill('#f-name', 'Amandine'); await mom.check('input[name=role][value=adult]', { force: true }); await submitSheet(mom);
   await mom.click('[data-act=addMember]'); await mom.fill('#f-name', 'leo'); await submitSheet(mom);
   check('doublon de prénom refusé', (await text(mom, '#err')).length > 0 || (await mom.textContent('#toast')).length > 0);
   await mom.click('[data-act=closeSheet] >> nth=1').catch(() => {});
@@ -118,16 +124,20 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   await kid.click('[data-tab=rewards]');
   check('récompense trop chère : encore X points', (await text(kid, '.reward')).includes('Encore'));
   await mom.click('[data-tab=home]');
-  check('accueil adulte : carte « À faire » et famille compacte', (await text(mom, 'main')).includes('À faire') && (await mom.locator('.pc').count()) >= 2);
+  check('accueil adulte : bandeau, cartes enfants Donner/Retirer et raccourcis', (await text(mom, 'main')).includes('Tout est à jour') && (await mom.locator('.pc').count()) >= 2 && (await mom.locator('.kcard .kgive').count()) >= 1 && (await mom.locator('.tiles .tl').count()) === 4);
   await mom.click('.pc:has-text("Léo")'); await mom.click('#sheetRoot [data-act=adjust][data-sign="1"]');
+  check('Donner : seulement les tâches, pas les pénalités', (await mom.locator('#sheetRoot .pickrow.bad').count()) === 0 && (await mom.locator('#sheetRoot .pickrow.good').count()) >= 1);
+  await mom.click('#sheetRoot [data-act=adjPick][data-label=""]');
   await mom.fill('#f-pts', '10'); await mom.fill('#f-label', 'Bonus'); await submitSheet(mom);
   check('l’adulte ajoute des points directement', fake.t.entries.some((e) => e.label === 'Bonus' && e.status === 'approved'));
   await mom.click('.pc:has-text("Léo")'); await mom.click('#sheetRoot [data-act=adjust][data-sign="-1"]');
-  await mom.click('#sheetRoot [data-act=presetPen]');
-  check('pénalité : choisir la raison remplit motif et points et coche « Retirer »', (await mom.inputValue('#f-label')) === 'Dispute' && (await mom.inputValue('#f-pts')) === '10' && await mom.isChecked('input[name=sign][value="-1"]'));
+  check('Retirer : seulement les pénalités, pas les tâches', (await mom.locator('#sheetRoot .pickrow.good').count()) === 0 && (await mom.locator('#sheetRoot .pickrow.bad').count()) >= 1);
+  await mom.click('#sheetRoot [data-act=adjPick].bad');
+  check('pénalité : choisir la raison remplit motif et points et garde « Retirer »', (await mom.inputValue('#f-label')) === 'Dispute' && (await mom.inputValue('#f-pts')) === '10' && (await mom.inputValue('input[name=sign]')) === '-1');
   await submitSheet(mom);
   check('pénalité appliquée : −10 points pour Léo', fake.t.entries.some((e) => e.label === 'Dispute' && e.points === -10 && e.status === 'approved'), JSON.stringify(fake.t.entries.map(e=>[e.label,e.points])));
   await mom.click('.pc:has-text("Léo")'); await mom.click('#sheetRoot [data-act=adjust][data-sign="1"]');
+  await mom.click('#sheetRoot [data-act=adjPick][data-label=""]');
   await mom.fill('#f-pts', '10'); await mom.fill('#f-label', 'Pardon'); await submitSheet(mom);
   await refresh(kid); await kid.click('[data-act=redeemAsk]'); await kid.click('[data-act=redeemGo]'); await kid.waitForTimeout(600);
   check('l’enfant demande la récompense (en attente)', fake.t.redemptions[0] && fake.t.redemptions[0].status === 'pending');
@@ -140,6 +150,7 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   await kid.click('[data-act=rewardUsed]'); await kid.waitForTimeout(600); await refresh(kid);
   check('bouton Récupérée : enregistré et carte disparue', !!fake.t.redemptions[0].used_at && (await kid.$('.prize')) === null);
 
+  try {
   // ---- Avatar
   await kid.click('[data-tab=me]'); await kid.click('[data-act=avatarEdit]:has-text("Mon avatar")');
   check('éditeur d’avatar ouvert', (await text(kid, '#sheetRoot')).includes('Forme du visage'));
@@ -164,6 +175,7 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   await mom.click('[data-tab=family]'); await mom.click('.mrow:has-text("Léo") [data-act=editMember]'); await mom.click('#sheetRoot [data-act=avatarEdit]');
   await mom.click('#sheetRoot [data-act=avTab][data-tab=hair]'); await mom.click('#sheetRoot .avopt:has-text("Afro")'); await mom.click('#sheetRoot [data-act=avSave]'); await mom.waitForTimeout(500);
   check('un adulte peut changer l’avatar d’un enfant', JSON.parse(fake.t.members.find((m) => m.name === 'Léo').avatar).h === 12);
+  } catch (e) { check('bloc avatar (serveur de test ancien)', false, String(e.message).slice(0, 60)); await kid.keyboard.press('Escape').catch(() => {}); await mom.keyboard.press('Escape').catch(() => {}); }
   await mom.click('[data-tab=family]');
   const famTxt = await text(mom, 'main');
   check('Famille adulte : partie « Toi » avec niveau, objectif, historique, sans badges', famTxt.includes('Toi') && famTxt.includes('Niveau') && famTxt.includes('Mon objectif') && famTxt.includes('Mon historique') && !famTxt.includes('Badges'), famTxt.slice(0, 120));
@@ -175,20 +187,27 @@ const check = (name, ok, extra) => { results.push((ok ? 'OK   ' : 'FAIL ') + nam
   await mom.click('[data-tab=cal]');
   check('adulte : bouton Ajouter au planning', (await mom.locator('[data-act=evNew]').count()) === 1);
   await mom.click('[data-act=evNew]');
-  await mom.selectOption('#f-task', { label: 'Mettre la table' });
+  check('planifier : 3 pages, la page 1 (qui + répétition) est visible en premier', (await mom.locator('#sheetRoot .wpage:not([hidden])').getAttribute('data-p')) === '1' && (await mom.locator('#sheetRoot .wdots i').count()) === 3);
   await mom.check('#sheetRoot input[name=who] >> nth=0');
+  await mom.click('#sheetRoot [data-act=wnext]');
+  await mom.locator('#sheetRoot label.taskopt:has-text("Mettre la table") input').check();
+  await mom.click('#sheetRoot .wpage[data-p="2"] [data-act=wnext]');
   await mom.fill('#f-time', '18:30');
   await mom.click('#sheetRoot button[type=submit]'); await mom.waitForTimeout(700);
   const evs = fake.t.events;
   check('événement créé avec heure et personne', evs.length === 1 && evs[0].title === 'Mettre la table' && evs[0].start_time === '18:30:00' && evs[0].member_ids.length === 1, JSON.stringify(evs));
   await mom.screenshot({ path: path.join(__dirname, 'out-cal-adult.png') });
   check('le planning affiche la tâche', (await text(mom, 'main')).includes('Mettre la table') && (await text(mom, 'main')).includes('18:30'));
-  await mom.click('[data-act=evNew]'); await mom.fill('#f-title', 'Sortir le chien'); await mom.click('#sheetRoot button[type=submit]'); await mom.waitForTimeout(500);
-  check('refus sans personne', fake.t.events.length === 1 && (await text(mom, '#sheetRoot')).includes('au moins une personne'));
+  await mom.click('[data-act=evNew]'); await mom.click('#sheetRoot [data-act=wnext]'); await mom.waitForTimeout(300);
+  check('refus sans personne (page 1 bloquée)', fake.t.events.length === 1 && (await text(mom, '#sheetRoot')).includes('au moins une personne') && (await mom.locator('#sheetRoot .wpage:not([hidden])').getAttribute('data-p')) === '1');
   // ---- Répétition
   check('formulaire : choix Répéter (4 boutons)', (await mom.locator('#sheetRoot input[name=repeat]').count()) === 4);
   await mom.check('#sheetRoot input[name=who] >> nth=0');
   await mom.locator('#sheetRoot input[name=repeat][value=week]').check({ force: true });
+  await mom.click('#sheetRoot [data-act=wnext]');
+  await mom.locator('#sheetRoot input[name=task][value=""]').check({ force: true });
+  await mom.fill('#f-title', 'Sortir le chien');
+  await mom.click('#sheetRoot .wpage[data-p="2"] [data-act=wnext]');
   await mom.click('#sheetRoot button[type=submit]'); await mom.waitForTimeout(700);
   const rep = fake.t.events.find((x) => x.title === 'Sortir le chien');
   check('événement répété chaque semaine enregistré', rep && rep.repeat === 'week', JSON.stringify(rep));
