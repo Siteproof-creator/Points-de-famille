@@ -689,3 +689,15 @@ html,body{overflow-x:hidden;max-width:100%}
 .sheet .hero{flex:none;padding:18px 14px;border-radius:26px;overflow:visible;margin:10px 0 12px}
 .sheet .hero .big{line-height:1.05}
 .seg input:checked+span,.seg .o[aria-pressed="true"]{background:var(--pastel)!important;color:var(--pastel-ink)!important;box-shadow:none!important}
+
+/* ===== 1.3 : Pour qui ? / petit mot / mot de passe ===== */
+.field[hidden]{display:none}
+textarea{width:100%;min-height:72px;padding:12px 14px;border-radius:20px;border:2px solid transparent;background:var(--surface-2);color:var(--ink);font:inherit;font-size:16px;resize:vertical}
+textarea:focus{outline:0;border-color:var(--accent)}
+.whorow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.whoav{display:inline-flex;padding-bottom:4px}
+.whoav .av,.whoav>*{flex:none}
+.whoav.all{border-bottom:4px solid var(--pastel-bar,#8DB4FF);border-radius:0 0 4px 4px}
+.kidnote{margin:4px 0 2px;font-size:14px;font-style:italic;color:var(--muted);overflow-wrap:anywhere}
+.whosum{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:16px;background:var(--pastel-soft,#DCE8FB);color:var(--pastel-ink,#1B3A7A);font-size:14px}
+.whosum b{font-weight:800}

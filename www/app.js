@@ -9,7 +9,8 @@ COLL.forEach(function(c){S[c]=[];});
 var store=null, sb=null, slow=false, dirty=false, booted=false, bootError='', offline=false, welcomeMode='join', familyId=null, rt=null, poll=null, refreshTimer=null;
 var CFG=window.PF_CONFIG||{};
 var TABLE={members:'members',entries:'entries',rewards:'rewards',redemptions:'redemptions',tasks:'tasks',penalties:'penalties',family:'families',pots:'pots',potMembers:'pot_members',potRewards:'pot_rewards',events:'events'};
-var JOIN_ERR={bad_code:'Code de famille incorrect.',no_profile:'Aucun profil à ce prénom. Demande à un adulte de t’ajouter dans l’onglet Famille.',throttled:'Trop d’essais. Réessaie dans quelques minutes.',not_signed_in:'Connexion impossible. Réessaie.'};
+var JOIN_ERR={bad_code:'Code de famille incorrect.',no_profile:'Aucun profil à ce prénom. Demande à un adulte de t’ajouter dans l’onglet Famille.',throttled:'Trop d’essais. Réessaie dans quelques minutes.',not_signed_in:'Connexion impossible. Réessaie.',need_password:'Ce profil d’adulte est protégé. Entre son mot de passe ci-dessous.',bad_password:'Mot de passe incorrect.'};
+var pwAsked=false, joinNeedPw=false;
 var sess=null, tab='home', settingsOpen=false, page=null, notifPrefs=null, rankPeriod='week', sheet=null, toastTimer=null;
 var photoCache={}, photoLoading={}, earnPhoto=null;
 var HUES=[168,22,205,340,48,262,120,0];
@@ -381,6 +382,7 @@ function welcomeHtml(){
   var form=join
    ? '<form data-form="join" class="card"><div class="field"><label for="f-name">Ton prénom</label><input id="f-name" name="name" type="text" maxlength="30" autocomplete="off" required></div>'+
      '<div class="field"><label for="f-code">Code de la famille</label><input id="f-code" name="code" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" required placeholder="ABC-123"></div>'+
+     '<div class="field" id="pwField"'+(joinNeedPw?'':' hidden')+'><label for="f-pw">Mot de passe de l’adulte</label><input id="f-pw" name="pw" type="password" maxlength="72" autocomplete="current-password"><span class="muted small">Mot de passe oublié ? Un autre adulte peut l’effacer dans l’onglet Famille.</span></div>'+
      '<p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Rejoindre</button></form>'
    : wzHtml();
   var seg='<div class="seg" role="group" aria-label="Choix"><button class="o" data-act="welcome" data-m="join" aria-pressed="'+join+'">Rejoindre</button><button class="o" data-act="welcome" data-m="create" aria-pressed="'+(!join)+'">Créer une famille</button></div>';
@@ -410,7 +412,7 @@ function tabbar(m){
   }).join('')+'</div></nav>';
 }
 function historyItems(mid){
-  var e=S.entries.filter(function(x){return x.memberId===mid;}).map(function(x){return {kind:'entries',id:x.id,label:x.label,pts:x.points,status:x.status,ts:x.ts||0};});
+  var e=S.entries.filter(function(x){return x.memberId===mid;}).map(function(x){return {kind:'entries',id:x.id,label:x.label,pts:x.points,status:x.status,note:x.note||'',ts:x.ts||0};});
   var r=S.redemptions.filter(function(x){return x.memberId===mid;}).map(function(x){return {kind:'redemptions',id:x.id,label:'Récompense : '+x.label,pts:-x.cost,status:x.status,ts:x.ts||0,used:!!x.usedTs};});
   var c=[];
   S.potMembers.forEach(function(x){
@@ -434,7 +436,7 @@ function historyHtml(mid,opts){
         ? '<div class="mactions"><button class="btn small danger" data-act="delgo" data-kind="'+it.kind+'" data-id="'+esc(it.id)+'">Supprimer</button><button class="btn small" data-act="delcancel">Annuler</button></div>'
         : '<button class="link bad" data-act="delask" data-kind="'+it.kind+'" data-id="'+esc(it.id)+'">Supprimer</button>';
     }
-    return '<li><div class="hrow"><div class="hmain"><div class="hlabel">'+esc(it.label)+'</div><div class="hmeta"><span>'+ago(it.ts)+'</span>'+(it.kind==='pots'?'<span class="pill '+(it.potDone?'approved':'pending')+'">'+(it.potDone?'Dépensé':'Mis de côté')+'</span>':it.kind==='redemptions'&&it.status==='approved'?'<span class="pill '+(it.used?'approved':'pending')+'">'+(it.used?'Récupérée':'À récupérer')+'</span>':statusPill(it.status))+(opts.del?del:'')+'</div></div><div class="hpts '+cls+'">'+sg(it.pts)+'</div></div></li>';
+    return '<li><div class="hrow"><div class="hmain"><div class="hlabel">'+esc(it.label)+'</div>'+(it.note?'<div class="kidnote">« '+esc(it.note)+' »</div>':'')+'<div class="hmeta"><span>'+ago(it.ts)+'</span>'+(it.kind==='pots'?'<span class="pill '+(it.potDone?'approved':'pending')+'">'+(it.potDone?'Dépensé':'Mis de côté')+'</span>':it.kind==='redemptions'&&it.status==='approved'?'<span class="pill '+(it.used?'approved':'pending')+'">'+(it.used?'Récupérée':'À récupérer')+'</span>':statusPill(it.status))+(opts.del?del:'')+'</div></div><div class="hpts '+cls+'">'+sg(it.pts)+'</div></div></li>';
   }).join('')+'</ul>';
 }
 function lastGains(mid,n){
@@ -663,7 +665,7 @@ function approveView(){
   }
   function row(kind,x,label,pts){
     var m=mById(x.memberId); if(!m) return '';
-    return '<li><div class="arow" style="flex-wrap:wrap">'+avatar(m)+'<div class="hmain"><div class="hlabel">'+esc(label)+'</div><div class="hmeta"><span>'+esc(m.name)+'</span><span>'+ago(x.ts||0)+'</span></div></div><div class="hpts '+(pts>0?'plus':'minus')+'">'+sg(pts)+'</div>'+
+    return '<li><div class="arow" style="flex-wrap:wrap">'+avatar(m)+'<div class="hmain"><div class="hlabel">'+esc(label)+'</div><div class="hmeta"><span>'+esc(m.name)+'</span><span>'+ago(x.ts||0)+'</span></div>'+(x.note?'<div class="kidnote">« '+esc(x.note)+' »</div>':'')+'</div><div class="hpts '+(pts>0?'plus':'minus')+'">'+sg(pts)+'</div>'+
     (x.photo?photoBox(x.id):'')+
     '<div class="mactions" style="width:100%;justify-content:flex-end"><button class="btn small" data-act="decide" data-kind="'+kind+'" data-id="'+esc(x.id)+'" data-v="rejected">Refuser</button><button class="btn small primary" data-act="decide" data-kind="'+kind+'" data-id="'+esc(x.id)+'" data-v="approved">Valider</button></div></div></li>';
   }
@@ -751,7 +753,7 @@ function rewardsCompact(m){
   else h+='<ul class="list">'+rs.map(function(r){
     var mine=S.redemptions.some(function(x){return x.memberId===m.id&&x.rewardId===r.id&&x.status==='pending';});
     var act=mine?'<span class="pill pending">En attente</span>':(bal>=r.cost?'<button class="btn primary small" data-act="redeemAsk" data-id="'+esc(r.id)+'">Utiliser</button>':'');
-    return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(r.label)+'</div></div><span class="hpts">'+r.cost+'</span>'+act+'<button class="link" data-act="rewardEdit" data-id="'+esc(r.id)+'">Modifier</button></div></li>';
+    return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(r.label)+'</div>'+whoChips(r.ids)+'</div><span class="hpts">'+r.cost+'</span>'+act+'<button class="link" data-act="rewardEdit" data-id="'+esc(r.id)+'">Modifier</button></div></li>';
   }).join('')+'</ul>';
   return h+'<button class="btn block" style="margin-top:8px" data-act="rewardEdit">Ajouter une récompense</button></section>';
 }
@@ -789,9 +791,11 @@ var IP={
 };
 function ibub(k,tone){ return '<span class="ibub '+tone+'" aria-hidden="true">'+svg(IP[k])+'</span>'; }
 function codeCard(adult){
-  var f=fam(); if(!(f&&f.code)) return '';
+  var f=fam();
+  if(f&&!f.code&&f.codeLocked&&!adult) return '<section class="card code codebox">'+ibub('key','blue')+'<div class="codemain"><div class="eyebrow">Code de la famille</div><p class="muted small" style="margin:4px 0 0">Le code apparaîtra quand les adultes auront choisi leur mot de passe.</p></div></section>';
+  if(!(f&&f.code)) return '';
   return '<section class="card code codebox">'+ibub('key','blue')+'<div class="codemain"><div class="eyebrow">Code de la famille</div><div class="codebig">'+esc(fmtCode(f.code))+'</div></div><button class="btn small" data-act="copyCode">Copier</button>'+
-    '<p class="muted small codetxt">'+(adult?'Sur un autre appareil, ouvre le lien de l’application, puis entre ton prénom avec ce code. Le profil (adulte ou enfant) est celui que tu as créé ci-dessous.':'Pour te connecter sur un autre appareil : ouvre le lien de l’application, puis entre ton prénom et ce code.')+'</p></section>';
+    '<p class="muted small codetxt">'+(adult?'Sur un autre appareil, ouvre le lien de l’application, puis entre ton prénom avec ce code (les adultes entrent aussi leur mot de passe). Le profil (adulte ou enfant) est celui que tu as créé ci-dessous.':'Pour te connecter sur un autre appareil : ouvre le lien de l’application, puis entre ton prénom et ce code (un adulte entre aussi son mot de passe).')+'</p></section>';
 }
 function goalOf(x){
   var bal=balance(x.id), rs=S.rewards.slice().sort(function(a,b){return a.cost-b.cost;});
@@ -826,7 +830,9 @@ function settingsPage(m){
   if(page==='settings'){
     var h=pageHead('Réglages','');
     if(ad) h+='<p class="grp">Points et récompenses</p>'+navRow('set-tasks','Tâches types','Ce que les enfants peuvent faire, et les points','tasks','blue')+navRow('set-rewards','Récompenses','Ce que les points permettent d’obtenir','gift','peach')+navRow('set-penalties','Pénalités','Pourquoi on peut retirer des points','warn','pink');
-    h+='<p class="grp">Mon application</p>'+navRow('set-notifs','Notifications','Ce pour quoi tu es prévenu(e)','bell','lav')+navRow('set-theme','Apparence','Clair, sombre ou automatique','palette','yel')+navRow('set-app','Application','Confidentialité'+(ad?' et suppression':''),'lock','gray');
+    if(ad){ var fr=fam(), pon=!(fr&&fr.photoRequired===false);
+      h+='<p class="grp">Demandes des enfants</p><div class="card pushrow"><div class="pushtxt"><h3>Photo obligatoire</h3><p class="muted small">L’enfant doit joindre une photo pour demander des points.</p></div><button class="sw'+(pon?' on':'')+'" role="switch" aria-checked="'+pon+'" aria-label="Photo obligatoire" data-act="photoReq"><i></i></button></div>'; }
+    h+='<p class="grp">Mon application</p>'+(ad?'<button class="card setbtn" data-act="pwOpen">'+ibub('lock','lav')+'<span class="settx"><b>Mon mot de passe</b><small class="muted">'+((fam()&&fam().pwSet)?'Le changer':'Pas encore choisi')+'</small></span><svg class="chev" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>':'')+navRow('set-notifs','Notifications','Ce pour quoi tu es prévenu(e)','bell','lav')+navRow('set-theme','Apparence','Clair, sombre ou automatique','palette','yel')+navRow('set-app','Application','Confidentialité'+(ad?' et suppression':''),'lock','gray');
     return h;
   }
   if(page==='set-notifs') return notifPage(m);
@@ -835,14 +841,14 @@ function settingsPage(m){
   if(page==='set-tasks'&&ad){
     var ts=S.tasks.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');});
     return pageHead('Tâches types','settings')+'<section class="card"><p class="muted small">Les enfants choisissent parmi ces tâches et envoient une photo. Les points sont ceux que tu fixes ici.</p>'+
-      (ts.length?'<ul class="list">'+ts.map(function(t){return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(t.label)+'</div></div><span class="hpts plus">'+sg(t.points)+'</span><button class="link" data-act="taskEdit" data-id="'+esc(t.id)+'">Modifier</button></div></li>';}).join('')+'</ul>':'')+
+      (ts.length?'<ul class="list">'+ts.map(function(t){return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(t.label)+'</div>'+whoChips(t.ids)+'</div><span class="hpts plus">'+sg(t.points)+'</span><button class="link" data-act="taskEdit" data-id="'+esc(t.id)+'">Modifier</button></div></li>';}).join('')+'</ul>':'')+
       '<button class="btn block" style="margin-top:8px" data-act="taskEdit">Ajouter une tâche</button></section>';
   }
   if(page==='set-penalties'&&ad){
     var ps=S.penalties.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');});
     var kid=S.members.filter(function(x){return !isAdult(x);}).sort(function(a,b){return (a.ts||0)-(b.ts||0);})[0]||m;
     return pageHead('Pénalités','settings')+'<section class="card"><p class="muted small">Ce sont les raisons pour lesquelles on peut retirer des points. Au moment de retirer, tu choisis la raison : les points sont retirés tout seuls.</p>'+
-      (ps.length?'<ul class="list">'+ps.map(function(t){return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(t.label)+'</div></div><span class="hpts minus">−'+t.points+'</span><button class="link" data-act="penaltyEdit" data-id="'+esc(t.id)+'">Modifier</button></div></li>';}).join('')+'</ul>':'<p class="muted small" style="margin-top:8px">Aucune pénalité pour l’instant.</p>')+
+      (ps.length?'<ul class="list">'+ps.map(function(t){return '<li><div class="mrow"><div class="mmain"><div class="hlabel">'+esc(t.label)+'</div>'+whoChips(t.ids)+'</div><span class="hpts minus">−'+t.points+'</span><button class="link" data-act="penaltyEdit" data-id="'+esc(t.id)+'">Modifier</button></div></li>';}).join('')+'</ul>':'<p class="muted small" style="margin-top:8px">Aucune pénalité pour l’instant.</p>')+
       '<button class="btn block" style="margin-top:8px" data-act="penaltyEdit">Ajouter une pénalité</button></section>'+
       '<button class="btn primary block" style="margin-top:12px" data-act="adjust" data-id="'+esc(kid.id)+'" data-sign="-1">Retirer des points à quelqu’un</button>';
   }
@@ -893,6 +899,31 @@ function penChips(){
   if(!l.length) return '';
   return '<p class="muted small" style="margin:8px 0 4px">Pénalités</p><div class="chips">'+l.map(function(t){return '<button type="button" class="chip" data-act="presetPen" data-label="'+esc(t.label)+'" data-pts="'+t.points+'">'+esc(t.label)+' · −'+t.points+'</button>';}).join('')+'</div>';
 }
+var isKid=function(m){return !!m&&m.role!=='adult';};
+function kidsList(){ return S.members.filter(isKid).sort(function(a,b){return (a.ts||0)-(b.ts||0);}); }
+function whoText(ids){
+  if(!ids) return 'Tout le monde';
+  var n=kidsList().filter(function(k){return ids.indexOf(k.id)>=0;}).map(function(k){return k.name;});
+  return n.length?n.join(', '):'Personne';
+}
+function whoChips(ids){
+  var kids=kidsList(); if(!kids.length) return '';
+  var all=!ids, list=all?kids:kids.filter(function(k){return ids.indexOf(k.id)>=0;});
+  if(!list.length) return '';
+  return '<div class="whorow" aria-label="'+esc(whoText(ids))+'">'+list.map(function(k){return '<span class="whoav'+(all?' all':'')+'">'+avatar(k,'sm')+'</span>';}).join('')+'</div>';
+}
+function whoPage(ids,hide){
+  var kids=kidsList(), perso=!!ids;
+  return '<div class="wpage" data-p="1"'+(hide?' hidden':'')+'><p class="wtitle">1. Pour qui ?</p>'+
+    '<div class="field"><div class="tasklist">'+
+    '<label class="taskopt"><input type="radio" name="scope" value="all"'+(perso?'':' checked')+'><span class="tbody"><span>Tout le monde<small class="muted" style="display:block;font-weight:400">Tous les enfants</small></span></span></label>'+
+    '<label class="taskopt"><input type="radio" name="scope" value="some"'+(perso?' checked':'')+(kids.length?'':' disabled')+'><span class="tbody"><span>Personnalisé<small class="muted" style="display:block;font-weight:400">'+(kids.length?'Je choisis les enfants':'Ajoute d’abord un enfant dans l’onglet Famille')+'</small></span></span></label></div></div>'+
+    '<div class="field" id="whoKids"'+(perso?'':' hidden')+'><span class="lbl">Quels enfants ?</span><div class="tasklist">'+kids.map(function(k){return '<label class="taskopt"><input type="checkbox" name="who" value="'+esc(k.id)+'"'+((ids&&ids.indexOf(k.id)>=0)?' checked':'')+'><span class="tbody"><span class="evp">'+avatar(k,'sm')+esc(k.name)+'</span></span></label>';}).join('')+'</div></div>'+
+    '<p class="err" id="err" role="alert"></p><div class="wnav"><button type="button" class="btn primary" data-act="wnext">Suivant</button></div></div>';
+}
+function whoSummary(ids){
+  return '<p class="whosum" id="whoSum"><span>Pour : <b>'+esc(whoText(ids))+'</b></span> <button type="button" class="link" data-act="wback">Changer</button></p>';
+}
 function sortedTasks(){ return S.tasks.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');}); }
 function sheetBody(){
   var s=sheet;
@@ -901,8 +932,17 @@ function sheetBody(){
     if(!tl.length) return '<h2>Gagner des points</h2><p class="muted">Aucune tâche n’a encore été ajoutée. Demande à un adulte d’en créer dans l’onglet Famille.</p>';
     return '<h2>Gagner des points</h2><p class="muted">Choisis la tâche que tu as faite, prends une photo, puis envoie-la. Un adulte valide tes points.</p>'+
     '<form data-form="earn"><div class="field"><span class="lbl">Ta tâche</span><div class="tasklist">'+tl.map(function(t){return '<label class="taskopt"><input type="radio" name="task" value="'+esc(t.id)+'"><span class="tbody"><span>'+esc(t.label)+'</span><strong>+'+t.points+'</strong></span></label>';}).join('')+'</div></div>'+
-    '<div class="field"><span class="lbl">Photo</span><div class="photoprev" id="photoPrev" hidden></div><label class="btn block photobtn" for="f-photo"><input id="f-photo" type="file" accept="image/*" capture="environment"><span id="photoLbl">Prendre une photo</span></label></div>'+
+    '<div class="field"><span class="lbl">Photo'+((fam()&&fam().photoRequired===false)?' (facultatif)':'')+'</span><div class="photoprev" id="photoPrev" hidden></div><label class="btn block photobtn" for="f-photo"><input id="f-photo" type="file" accept="image/*" capture="environment"><span id="photoLbl">Prendre une photo</span></label></div>'+
+    '<div class="field"><label for="f-note">Un petit mot (facultatif)</label><textarea id="f-note" name="note" rows="2" maxlength="200" placeholder="Ex. : J’ai aussi rangé le bureau"></textarea></div>'+
     '<p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Envoyer à l’adulte</button></form>';
+  }
+  if(s.type==='setpw'){
+    var hasPw=!!(fam()&&fam().pwSet);
+    return '<h2>'+(hasPw?'Changer mon mot de passe':'Choisis ton mot de passe')+'</h2><p class="muted">'+(hasPw?'':'Ce mot de passe protège ton profil d’adulte : on te le demandera pour te connecter sur un autre appareil. Les enfants n’en ont pas besoin. ')+'Il faut au moins 6 caractères.</p>'+
+    '<form data-form="setpw">'+(hasPw?'<div class="field"><label for="f-old">Ancien mot de passe</label><input id="f-old" name="old" type="password" maxlength="72" autocomplete="current-password" required></div>':'')+
+    '<div class="field"><label for="f-new">Nouveau mot de passe</label><input id="f-new" name="npw" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></div>'+
+    '<div class="field"><label for="f-new2">Encore une fois</label><input id="f-new2" name="npw2" type="password" minlength="6" maxlength="72" autocomplete="new-password" required></div>'+
+    '<p class="err" id="err" role="alert"></p><div class="wnav">'+(s.first&&!hasPw?'<button type="button" class="btn" data-act="closeSheet">Plus tard</button>':'')+'<button class="btn primary" type="submit">Enregistrer</button></div></form>';
   }
   var ps2=potSheetBody(s); if(ps2!==null) return ps2;
   if(s.type==='deleteFamily'){
@@ -916,7 +956,8 @@ function sheetBody(){
     var neg=s.sign==='-1', who=mById(s.id);
     var opts=S.members.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);}).map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===s.id?' selected':'')+'>'+esc(x.name)+'</option>';}).join('');
     if(!s.step||s.step===1){
-      var src=neg?S.penalties.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');}):sortedTasks();
+      var forW=function(t){return !t.ids||!s.id||t.ids.indexOf(s.id)>=0;};
+      var src=(neg?S.penalties.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');}):sortedTasks()).filter(forW);
       var rows=src.map(function(t){return '<button type="button" class="pickrow '+(neg?'bad':'good')+'" data-act="adjPick" data-label="'+esc(t.label)+'" data-pts="'+t.points+'"><span>'+esc(t.label)+'</span><strong>'+(neg?'−':'+')+t.points+'</strong></button>';}).join('');
       return '<div class="wdots"><i class="on"></i><i></i></div><h2>'+(neg?'Retirer des points':'Donner des points')+(who?' à '+esc(who.name):'')+'</h2>'+
         (src.length?'':'<p class="muted">'+(neg?'Aucune pénalité n’a encore été ajoutée (Famille › Réglages › Pénalités).':'Aucune tâche n’a encore été ajoutée (Famille › Réglages › Tâches types).')+'</p>')+
@@ -946,20 +987,26 @@ function sheetBody(){
   if(s.type==='reward'){
     var rw=s.id?S.rewards.find(function(x){return x.id===s.id;}):null;
     var del=rw?(s.confirm?'<div class="mactions"><button type="button" class="btn danger" style="flex:1" data-act="rewardDelGo">Supprimer</button><button type="button" class="btn" style="flex:1" data-act="delcancel">Annuler</button></div>':'<button type="button" class="btn danger block" data-act="delaskThing">Supprimer cette récompense</button>'):'';
-    return '<h2>'+(rw?'Modifier la récompense':'Nouvelle récompense')+'</h2><form data-form="reward" data-id="'+(rw?esc(rw.id):'')+'"><div class="field"><label for="f-label">Nom</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required value="'+esc(rw?rw.label:(s.label||''))+'"></div>'+
-    '<div class="field"><label for="f-cost">Points nécessaires</label><input id="f-cost" name="cost" type="number" inputmode="numeric" min="1" max="100000" required value="'+(rw?rw.cost:'')+'"></div><p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button>'+del+'</form>';
+    var rp2=!!(rw||s.confirm);
+    return '<div class="wdots"><i class="on"></i><i'+(rp2?' class="on"':'')+'></i></div><h2>'+(rw?'Modifier la récompense':'Nouvelle récompense')+'</h2><form data-form="reward" data-wiz data-last="2" data-id="'+(rw?esc(rw.id):'')+'">'+whoPage(rw?rw.ids:null,rp2)+
+    '<div class="wpage" data-p="2"'+(rp2?'':' hidden')+'><p class="wtitle">2. La récompense</p>'+whoSummary(rw?rw.ids:null)+'<div class="field"><label for="f-label">Nom</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required value="'+esc(rw?rw.label:(s.label||''))+'"></div>'+
+    '<div class="field"><label for="f-cost">Points nécessaires</label><input id="f-cost" name="cost" type="number" inputmode="numeric" min="1" max="100000" required value="'+(rw?rw.cost:'')+'"></div><p class="err" id="err2" role="alert"></p><div class="wnav"><button type="button" class="btn" data-act="wback">‹ Retour</button><button class="btn primary" type="submit">Enregistrer</button></div>'+del+'</div></form>';
   }
   if(s.type==='task'){
     var t=s.id?S.tasks.find(function(x){return x.id===s.id;}):null;
     var dt=t?(s.confirm?'<div class="mactions"><button type="button" class="btn danger" style="flex:1" data-act="taskDelGo">Supprimer</button><button type="button" class="btn" style="flex:1" data-act="delcancel">Annuler</button></div>':'<button type="button" class="btn danger block" data-act="delaskThing">Supprimer cette tâche</button>'):'';
-    return '<h2>'+(t?'Modifier la tâche':'Nouvelle tâche')+'</h2><form data-form="task" data-id="'+(t?esc(t.id):'')+'"><div class="field"><label for="f-label">Tâche</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required value="'+esc(t?t.label:'')+'"></div>'+
-    '<div class="field"><label for="f-pts">Points accordés</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required value="'+(t?t.points:'')+'"></div><p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button>'+dt+'</form>';
+    var tp2=!!(t||s.confirm);
+    return '<div class="wdots"><i class="on"></i><i'+(tp2?' class="on"':'')+'></i></div><h2>'+(t?'Modifier la tâche':'Nouvelle tâche')+'</h2><form data-form="task" data-wiz data-last="2" data-id="'+(t?esc(t.id):'')+'">'+whoPage(t?t.ids:null,tp2)+
+    '<div class="wpage" data-p="2"'+(tp2?'':' hidden')+'><p class="wtitle">2. La tâche</p>'+whoSummary(t?t.ids:null)+'<div class="field"><label for="f-label">Tâche</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required value="'+esc(t?t.label:'')+'"></div>'+
+    '<div class="field"><label for="f-pts">Points accordés</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required value="'+(t?t.points:'')+'"></div><p class="err" id="err2" role="alert"></p><div class="wnav"><button type="button" class="btn" data-act="wback">‹ Retour</button><button class="btn primary" type="submit">Enregistrer</button></div>'+dt+'</div></form>';
   }
   if(s.type==='penalty'){
     var pn=s.id?S.penalties.find(function(x){return x.id===s.id;}):null;
     var dpn=pn?(s.confirm?'<div class="mactions"><button type="button" class="btn danger" style="flex:1" data-act="penaltyDelGo">Supprimer</button><button type="button" class="btn" style="flex:1" data-act="delcancel">Annuler</button></div>':'<button type="button" class="btn danger block" data-act="delaskThing">Supprimer cette pénalité</button>'):'';
-    return '<h2>'+(pn?'Modifier la pénalité':'Nouvelle pénalité')+'</h2><form data-form="penalty" data-id="'+(pn?esc(pn.id):'')+'"><div class="field"><label for="f-label">Raison</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required placeholder="Ex. : Dispute" value="'+esc(pn?pn.label:'')+'"></div>'+
-    '<div class="field"><label for="f-pts">Points retirés</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required value="'+(pn?pn.points:'')+'"></div><p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button>'+dpn+'</form>';
+    var pp2=!!(pn||s.confirm);
+    return '<div class="wdots"><i class="on"></i><i'+(pp2?' class="on"':'')+'></i></div><h2>'+(pn?'Modifier la pénalité':'Nouvelle pénalité')+'</h2><form data-form="penalty" data-wiz data-last="2" data-id="'+(pn?esc(pn.id):'')+'">'+whoPage(pn?pn.ids:null,pp2)+
+    '<div class="wpage" data-p="2"'+(pp2?'':' hidden')+'><p class="wtitle">2. La pénalité</p>'+whoSummary(pn?pn.ids:null)+'<div class="field"><label for="f-label">Raison</label><input id="f-label" name="label" type="text" maxlength="60" autocomplete="off" required placeholder="Ex. : Dispute" value="'+esc(pn?pn.label:'')+'"></div>'+
+    '<div class="field"><label for="f-pts">Points retirés</label><input id="f-pts" name="points" type="number" inputmode="numeric" min="1" max="1000" required value="'+(pn?pn.points:'')+'"></div><p class="err" id="err2" role="alert"></p><div class="wnav"><button type="button" class="btn" data-act="wback">‹ Retour</button><button class="btn primary" type="submit">Enregistrer</button></div>'+dpn+'</div></form>';
   }
   if(s.type==='addMember'){
     return '<h2>Ajouter un membre</h2><form data-form="addMember"><div class="field"><label for="f-name">Prénom</label><input id="f-name" name="name" type="text" maxlength="30" autocomplete="off" required></div>'+
@@ -971,7 +1018,7 @@ function sheetBody(){
     var tl2=S.tasks.slice().sort(function(a,b){return a.label.localeCompare(b.label,'fr');}), sel=ev?ev.memberIds:[], isTask=ev&&ev.taskId&&tl2.some(function(t){return t.id===ev.taskId;});
     var allday=!ev||!ev.time, ppl=S.members.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
     var tchk=function(id){return isTask&&ev.taskId===id;};
-    return '<div class="wdots"><i class="on"></i><i></i><i></i></div><h2>'+(ev?'Modifier au planning':'Planifier une tâche')+'</h2><form data-form="ev" data-id="'+(ev?esc(ev.id):'')+'">'+
+    return '<div class="wdots"><i class="on"></i><i></i><i></i></div><h2>'+(ev?'Modifier au planning':'Planifier une tâche')+'</h2><form data-form="ev" data-wiz data-last="3" data-id="'+(ev?esc(ev.id):'')+'">'+
       '<div class="wpage" data-p="1"><p class="wtitle">1. Pour qui ?</p>'+
       '<div class="field"><span class="lbl">Qui ?</span><div class="tasklist">'+ppl.map(function(x){return '<label class="taskopt"><input type="checkbox" name="who" value="'+esc(x.id)+'"'+(sel.indexOf(x.id)>=0?' checked':'')+'><span class="tbody"><span class="evp">'+avatar(x,'sm')+esc(x.name)+'</span></span></label>';}).join('')+'</div></div>'+
       '<div class="field"><span class="lbl">Ça se répète ?</span><div class="seg seg4">'+[['','Jamais'],['day','Chaque jour'],['week','Chaque semaine'],['month','Chaque mois']].map(function(o){return '<label><input type="radio" name="repeat" value="'+o[0]+'"'+(((ev&&ev.repeat)||'')===o[0]?' checked':'')+'><span>'+o[1]+'</span></label>';}).join('')+'</div>'+(ev&&ev.repeat?'<span class="muted small">Modifier ou supprimer change toute la série.</span>':'')+'</div>'+
@@ -1041,6 +1088,7 @@ function sheetBody(){
     return '<h2>Modifier '+esc(em.name)+'</h2><form data-form="editMember" data-id="'+esc(em.id)+'"><div class="field"><label for="f-name">Prénom</label><input id="f-name" name="name" type="text" maxlength="30" autocomplete="off" required value="'+esc(em.name)+'"></div>'+
     '<div class="field"><span class="lbl">Rôle</span><div class="seg"><label><input type="radio" name="role" value="child"'+(isAdult(em)?'':' checked')+'><span>Enfant</span></label><label><input type="radio" name="role" value="adult"'+(isAdult(em)?' checked':'')+'><span>Adulte</span></label></div></div>'+
     '<button type="button" class="btn block" data-act="avatarEdit" data-id="'+esc(em.id)+'">Changer l’avatar</button>'+
+    ((isAdult(em)&&em.id!==sess&&fam()&&fam().pwIds.indexOf(em.id)>=0)?'<button type="button" class="btn block" style="margin-top:8px" data-act="pwReset" data-id="'+esc(em.id)+'">Effacer son mot de passe (oublié)</button><p class="muted small">Il en choisira un nouveau à sa prochaine connexion.</p>':'')+
     '<p class="err" id="err" role="alert"></p><button class="btn primary block" type="submit">Enregistrer</button>'+dm+'</form>';
   }
   return '';
@@ -1090,6 +1138,17 @@ async function act(name,ds){
       try{ var r=await sb.rpc('set_notif_pref',{p_key:k,p_on:on}); if(r.error) throw r.error; }catch(e){ notifPrefs[k]=!on; render(); toast('Impossible d’enregistrer pour le moment.'); }
       break; }
     case 'logout': await leaveFamily(); break;
+    case 'pwOpen': openSheet({type:'setpw'}); break;
+    case 'pwReset': {
+      var rr0=await sb.rpc('reset_member_password',{p_member:ds.id});
+      if(rr0.error){ toast(rr0.error.code==='P0001'?rr0.error.message:'Impossible pour le moment.'); break; }
+      toast('Mot de passe effacé.'); closeSheet(); await loadAll(); break; }
+    case 'photoReq': {
+      var f1=fam(), nv=!(f1&&f1.photoRequired!==false);
+      if(f1){ f1.photoRequired=nv; render(); }
+      var pr0=await sb.rpc('set_photo_required',{p_value:nv});
+      if(pr0.error){ toast('Impossible d’enregistrer pour le moment.'); }
+      await loadAll(); break; }
     case 'welcome': welcomeMode=ds.m; rerender(); break;
     case 'retry': bootError=''; booted=false; render(); boot(); break;
     case 'deleteFamilyAsk': openSheet({type:'deleteFamily'}); break;
@@ -1116,12 +1175,19 @@ async function act(name,ds){
     case 'wzDel': wz.people.splice(parseInt(ds.i,10),1); rerender(); break;
     case 'wzBack': wz.step=1; wz.err=''; rerender(); break;
     case 'wnext': case 'wback':
-      var wf=document.querySelector('.sheet form[data-form=ev]'); if(!wf) break;
+      var wf=document.querySelector('.sheet form[data-wiz]'); if(!wf) break;
+      var isEv=wf.dataset.form==='ev';
       var cur=wf.querySelector('.wpage:not([hidden])'), cp=parseInt(cur.dataset.p,10), np=ds.act==='wnext'?cp+1:cp-1;
       if(ds.act==='wnext'){
         var ee=cur.querySelector('.err');
-        if(cp===1&&!wf.querySelector('input[name=who]:checked')){ ee.textContent='Choisis au moins une personne.'; break; }
-        if(cp===2){ var tk=wf.querySelector('input[name=task]:checked'); if(!tk){ ee.textContent='Choisis une tâche ou « Autre ».'; break; } if(!tk.value&&!wf.querySelector('#f-title').value.trim()){ ee.textContent='Écris le nom de la tâche.'; break; } }
+        if(!isEv&&cp===1){
+          var scp=wf.querySelector('input[name=scope]:checked');
+          if(scp&&scp.value==='some'&&!wf.querySelector('input[name=who]:checked')){ ee.textContent='Choisis au moins un enfant.'; break; }
+          var ids2=scp&&scp.value==='some'?[].map.call(wf.querySelectorAll('input[name=who]:checked'),function(x){return x.value;}):null;
+          var ws=document.getElementById('whoSum'); if(ws){ var wb=ws.querySelector('b'); if(wb) wb.textContent=whoText(ids2); }
+        }
+        if(isEv&&cp===1&&!wf.querySelector('input[name=who]:checked')){ ee.textContent='Choisis au moins une personne.'; break; }
+        if(isEv&&cp===2){ var tk=wf.querySelector('input[name=task]:checked'); if(!tk){ ee.textContent='Choisis une tâche ou « Autre ».'; break; } if(!tk.value&&!wf.querySelector('#f-title').value.trim()){ ee.textContent='Écris le nom de la tâche.'; break; } }
         if(ee) ee.textContent='';
       }
       cur.hidden=true; wf.querySelector('.wpage[data-p="'+np+'"]').hidden=false;
@@ -1250,11 +1316,13 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&sheet) closeSheet();
   if(e.key==='Enter'&&e.target&&e.target.tagName==='INPUT'){
     var pg=e.target.closest&&e.target.closest('.wpage');
-    if(pg&&pg.dataset.p!=='3'){ e.preventDefault(); var nb=pg.querySelector('[data-act=wnext]'); if(nb) nb.click(); }
+    var wfm=e.target.closest&&e.target.closest('form[data-wiz]');
+    if(pg&&wfm&&pg.dataset.p!==String(wfm.dataset.last||3)){ e.preventDefault(); var nb=pg.querySelector('[data-act=wnext]'); if(nb) nb.click(); }
   }
 });
 document.addEventListener('change',async function(e){
-  var el=e.target; if(el&&el.name==='task'){ var er0=document.getElementById('err'); if(er0) er0.textContent=''; return; }
+  var el=e.target;
+  if(el&&el.name==='scope'){ var wk=document.getElementById('whoKids'); if(wk) wk.hidden=el.value!=='some'; return; } if(el&&el.name==='task'){ var er0=document.getElementById('err'); if(er0) er0.textContent=''; return; }
   if(el&&el.id==='f-avphoto'&&el.files&&el.files[0]&&sheet&&sheet.type==='avatar'){
     try{ sheet.photo=await squarePhoto(el.files[0],160); sheet.cfg=null; avRender(); }
     catch(x){ toast('Impossible de lire cette photo. Essaie-en une autre.'); }
@@ -1285,6 +1353,7 @@ document.addEventListener('submit',async function(e){
   var btn=form.querySelector('button[type=submit]'); if(btn) btn.disabled=true;
   var done=function(){ if(btn) btn.disabled=false; };
   var n=parseInt(g('points')||g('cost'),10), label=g('label'), now=Date.now();
+  var wscope=String(fd.get('scope')||'all'), wids=wscope==='some'?fd.getAll('who').map(String).filter(function(x){return mById(x);}):null;
   try{
     if(kind==='wz1'){
       var wn=g('name'); if(!wn){ err('Entre ton prénom.'); return; }
@@ -1351,11 +1420,23 @@ document.addEventListener('submit',async function(e){
       scheduleRefresh(); openSheet({type:'pot',id:potId}); toast('Récompense enregistrée.');
     }
     else if(kind==='join'){
-      var jr=await sb.rpc('join_family',{p_name:g('name'),p_code:g('code')});
+      var jr=await sb.rpc('join_family_pw',{p_name:g('name'),p_code:g('code'),p_password:String(fd.get('pw')||'')||null});
       if(jr.error){ err('Impossible de rejoindre pour le moment. Vérifie ta connexion.'); return; }
       var jd=jr.data||{};
-      if(!jd.ok){ err(JOIN_ERR[jd.error]||'Impossible de rejoindre.'); return; }
+      if(!jd.ok){
+        if(jd.error==='need_password'||jd.error==='bad_password'){ joinNeedPw=true; var pf=document.getElementById('pwField'); if(pf){ pf.hidden=false; var pi0=document.getElementById('f-pw'); if(pi0) pi0.focus(); } }
+        err(JOIN_ERR[jd.error]||'Impossible de rejoindre.'); return;
+      }
+      joinNeedPw=false;
       await afterLink('home');
+    }
+    else if(kind==='setpw'){
+      var npw=String(fd.get('npw')||''), npw2=String(fd.get('npw2')||'');
+      if(npw.length<6){ err('Au moins 6 caractères.'); return; }
+      if(npw!==npw2){ err('Les deux mots de passe ne sont pas pareils.'); return; }
+      var spr=await sb.rpc('set_my_password',{p_new:npw,p_old:String(fd.get('old')||'')||null});
+      if(spr.error){ err(spr.error.code==='P0001'?spr.error.message:'Impossible pour le moment. Vérifie ta connexion.'); return; }
+      closeSheet(); toast('Mot de passe enregistré.'); await loadAll();
     }
     else if(kind==='deleteFamily'){
       if(norm(g('confirm'))!=='supprimer'){ err('Écris SUPPRIMER pour confirmer.'); return; }
@@ -1364,11 +1445,12 @@ document.addEventListener('submit',async function(e){
     else if(kind==='earn'){
       var tk=S.tasks.find(function(x){return x.id===g('task');});
       if(!tk){ err('Choisis la tâche que tu as faite.'); return; }
-      if(!earnPhoto){ err('Prends une photo de ce que tu as fait.'); return; }
-      var eid=uid(), pdata=earnPhoto;
-      if(!(await w(function(){return store.collection('photos').doc(eid).set({data:pdata,memberId:sess,ts:now});}))) return;
-      if(await w(function(){return store.collection('entries').doc(eid).set({memberId:sess,label:tk.label,points:tk.points,taskId:tk.id,photo:true,status:'pending',createdBy:sess,ts:now});})){ earnPhoto=null; closeSheet(); toast('Envoyé. Un adulte va le valider.'); }
-      else dropPhoto(eid);
+      var needPh=!(fam()&&fam().photoRequired===false);
+      if(!earnPhoto&&needPh){ err('Prends une photo de ce que tu as fait.'); return; }
+      var eid=uid(), pdata=earnPhoto, enote=g('note').slice(0,200);
+      if(pdata&&!(await w(function(){return store.collection('photos').doc(eid).set({data:pdata,memberId:sess,ts:now});}))) return;
+      if(await w(function(){return store.collection('entries').doc(eid).set({memberId:sess,label:tk.label,points:tk.points,taskId:tk.id,photo:!!pdata,note:enote,status:'pending',createdBy:sess,ts:now});})){ earnPhoto=null; closeSheet(); toast('Envoyé. Un adulte va le valider.'); }
+      else if(pdata) dropPhoto(eid);
     }
     else if(kind==='adjust'){
       var mem=g('member'), sign=g('sign')==='-1'?-1:1;
@@ -1380,20 +1462,23 @@ document.addEventListener('submit',async function(e){
     else if(kind==='reward'){
       if(!label){ err('Donne un nom à la récompense.'); return; }
       if(!(n>=1)){ err('Entre le nombre de points nécessaires.'); return; }
+      if(wscope==='some'&&!wids.length){ err('Choisis au moins un enfant (page 1).'); return; }
       var rid=form.dataset.id||uid(), old=S.rewards.find(function(x){return x.id===rid;});
-      if(await w(function(){return store.collection('rewards').doc(rid).set({label:label,cost:n,ts:old?old.ts:now});})){ closeSheet(); toast('Récompense enregistrée.'); }
+      if(await w(function(){return store.collection('rewards').doc(rid).set({label:label,cost:n,ids:wids,ts:old?old.ts:now});})){ closeSheet(); toast('Récompense enregistrée.'); }
     }
     else if(kind==='task'){
       if(!label){ err('Donne un nom à la tâche.'); return; }
       if(!(n>=1&&n<=1000)){ err('Entre un nombre de points entre 1 et 1000.'); return; }
+      if(wscope==='some'&&!wids.length){ err('Choisis au moins un enfant (page 1).'); return; }
       var tid=form.dataset.id||uid(), ot=S.tasks.find(function(x){return x.id===tid;});
-      if(await w(function(){return store.collection('tasks').doc(tid).set({label:label,points:n,ts:ot?ot.ts:now});})){ closeSheet(); toast('Tâche enregistrée.'); }
+      if(await w(function(){return store.collection('tasks').doc(tid).set({label:label,points:n,ids:wids,ts:ot?ot.ts:now});})){ closeSheet(); toast('Tâche enregistrée.'); }
     }
     else if(kind==='penalty'){
       if(!label){ err('Donne une raison.'); return; }
       if(!(n>=1&&n<=1000)){ err('Entre un nombre de points entre 1 et 1000.'); return; }
+      if(wscope==='some'&&!wids.length){ err('Choisis au moins un enfant (page 1).'); return; }
       var pid=form.dataset.id||uid(), op=S.penalties.find(function(x){return x.id===pid;});
-      if(await w(function(){return store.collection('penalties').doc(pid).set({label:label,points:n,ts:op?op.ts:now});})){ closeSheet(); toast('Pénalité enregistrée.'); }
+      if(await w(function(){return store.collection('penalties').doc(pid).set({label:label,points:n,ids:wids,ts:op?op.ts:now});})){ closeSheet(); toast('Pénalité enregistrée.'); }
     }
     else if(kind==='addMember'){
       var nm=g('name'), role=g('role')==='adult'?'adult':'child';
@@ -1416,10 +1501,10 @@ document.addEventListener('submit',async function(e){
 /* ---------- data (Supabase) ---------- */
 var fromRow={
   members:function(r){return {id:r.id,name:r.name,role:r.role,hue:r.hue,goalId:r.goal_reward_id||null,avatar:r.avatar||null,ts:Date.parse(r.created_at)};},
-  tasks:function(r){return {id:r.id,label:r.label,points:r.points,ts:Date.parse(r.created_at)};},
-  penalties:function(r){return {id:r.id,label:r.label,points:r.points,ts:Date.parse(r.created_at)};},
-  rewards:function(r){return {id:r.id,label:r.label,cost:r.cost,ts:Date.parse(r.created_at)};},
-  entries:function(r){return {id:r.id,memberId:r.member_id,taskId:r.task_id,label:r.label,points:r.points,status:r.status,photo:!!r.photo_path,ts:Date.parse(r.created_at),decidedTs:r.decided_at?Date.parse(r.decided_at):null};},
+  tasks:function(r){return {id:r.id,label:r.label,points:r.points,ids:r.member_ids||null,ts:Date.parse(r.created_at)};},
+  penalties:function(r){return {id:r.id,label:r.label,points:r.points,ids:r.member_ids||null,ts:Date.parse(r.created_at)};},
+  rewards:function(r){return {id:r.id,label:r.label,cost:r.cost,ids:r.member_ids||null,ts:Date.parse(r.created_at)};},
+  entries:function(r){return {id:r.id,memberId:r.member_id,taskId:r.task_id,label:r.label,points:r.points,status:r.status,photo:!!r.photo_path,note:r.note||'',ts:Date.parse(r.created_at),decidedTs:r.decided_at?Date.parse(r.decided_at):null};},
   redemptions:function(r){return {id:r.id,memberId:r.member_id,rewardId:r.reward_id,label:r.label,cost:r.cost,status:r.status,ts:Date.parse(r.created_at),decidedTs:r.decided_at?Date.parse(r.decided_at):null,usedTs:r.used_at?Date.parse(r.used_at):null};},
   pots:function(r){return {id:r.id,name:r.name,createdBy:r.created_by,status:r.status,deadline:r.deadline?Date.parse(r.deadline):null,chosenId:r.chosen_reward_id,chosenLabel:r.chosen_label,chosenCost:r.chosen_cost,ts:Date.parse(r.created_at),usedTs:r.used_at?Date.parse(r.used_at):null};},
   potMembers:function(r){return {id:r.pot_id+':'+r.member_id,potId:r.pot_id,memberId:r.member_id,status:r.status,amount:r.amount};},
@@ -1438,10 +1523,10 @@ function makeStore(){
   function blobToDataUrl(b){ return new Promise(function(res,rej){ var fr=new FileReader(); fr.onload=function(){res(fr.result);}; fr.onerror=rej; fr.readAsDataURL(b); }); }
   var rowOut={
     members:function(id,d){return {id:id,family_id:familyId,name:d.name,role:d.role,hue:d.hue||0};},
-    tasks:function(id,d){return {id:id,family_id:familyId,label:d.label,points:d.points};},
-    penalties:function(id,d){return {id:id,family_id:familyId,label:d.label,points:d.points};},
-    rewards:function(id,d){return {id:id,family_id:familyId,label:d.label,cost:d.cost};},
-    entries:function(id,d){return {id:id,family_id:familyId,member_id:d.memberId,task_id:d.taskId||null,label:d.label,points:d.points,status:d.status||'pending',photo_path:d.photo?path(id):null};},
+    tasks:function(id,d){return {id:id,family_id:familyId,label:d.label,points:d.points,member_ids:d.ids||null};},
+    penalties:function(id,d){return {id:id,family_id:familyId,label:d.label,points:d.points,member_ids:d.ids||null};},
+    rewards:function(id,d){return {id:id,family_id:familyId,label:d.label,cost:d.cost,member_ids:d.ids||null};},
+    entries:function(id,d){return {id:id,family_id:familyId,member_id:d.memberId,task_id:d.taskId||null,label:d.label,points:d.points,status:d.status||'pending',photo_path:d.photo?path(id):null,note:d.note||null};},
     redemptions:function(id,d){return {id:id,family_id:familyId,member_id:d.memberId,reward_id:d.rewardId,label:d.label,cost:d.cost,status:d.status||'pending'};}
   };
   var upsertable={tasks:true,penalties:true,rewards:true};
@@ -1483,14 +1568,21 @@ async function refreshLink(){
 }
 function resetData(){
   COLL.forEach(function(c){S[c]=[];ready[c]=false;});
-  photoCache={}; photoLoading={}; sess=null; familyId=null; tab='home';
+  photoCache={}; photoLoading={}; sess=null; familyId=null; tab='home'; pwAsked=false; joinNeedPw=false;
 }
+var needPw=false;
 async function loadAll(){
   if(!sb||!sess) return;
   try{
-    var res=await Promise.all(COLL.map(function(n){return sb.from(TABLE[n]).select('*');}));
+    var res=await Promise.all(COLL.map(function(n){return n==='family'?sb.rpc('family_info'):sb.from(TABLE[n]).select('*');}));
     res.forEach(function(r){ if(r.error) throw r.error; });
-    COLL.forEach(function(n,i){ S[n]=res[i].data.map(fromRow[n]); ready[n]=true; });
+    COLL.forEach(function(n,i){
+      if(n==='family'){ var fi=res[i].data; S.family=fi&&typeof fi==='object'?[{id:'main',code:fi.code||null,codeLocked:!!fi.code_locked,photoRequired:fi.photo_required!==false,pwSet:fi.my_password_set!==false,pwIds:fi.adults_with_password||[]}]:[]; ready[n]=true; return; }
+      S[n]=res[i].data.map(fromRow[n]); ready[n]=true;
+    });
+    var me0=S.members.find(function(x){return x.id===sess;});
+    if(me0&&!isAdult(me0)){ ['tasks','rewards','penalties'].forEach(function(c){ S[c]=S[c].filter(function(x){return !x.ids||x.ids.indexOf(sess)>=0;}); }); }
+    var f0=fam(); if(me0&&isAdult(me0)&&f0&&!f0.pwSet&&!pwAsked&&!sheet){ pwAsked=true; needPw=true; }
     offline=false;
     if(!S.members.some(function(m){return m.id===sess;})){
       await refreshLink();
@@ -1498,6 +1590,7 @@ async function loadAll(){
     }
   }catch(e){ offline=true; }
   render();
+  if(needPw){ needPw=false; openSheet({type:'setpw',first:true}); }
 }
 function scheduleRefresh(){ clearTimeout(refreshTimer); refreshTimer=setTimeout(loadAll,250); }
 function onVisible(){ if(document.visibilityState==='visible') loadAll(); }
